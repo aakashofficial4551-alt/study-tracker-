@@ -15,6 +15,7 @@ from models.mock_test import TestRecord
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 
 ADMIN_USERNAMES = {"bikash", "admin", "urrecords"}
+MESSAGE_RETENTION_DAYS = 30
 
 
 def is_admin_user():
@@ -24,16 +25,27 @@ def is_admin_user():
     return uname in ADMIN_USERNAMES
 
 
+def purge_old_rest_messages(now_ist):
+    cutoff = now_ist - timedelta(days=MESSAGE_RETENTION_DAYS)
+    deleted = RestMessage.query.filter(RestMessage.created_at < cutoff).delete(
+        synchronize_session=False
+    )
+    if deleted:
+        db.session.commit()
+
+
 @admin_bp.route("/")
 @login_required
 def index():
     if not is_admin_user():
         abort(404)
 
+    now_ist = datetime.utcnow() + timedelta(hours=5, minutes=30)
+    purge_old_rest_messages(now_ist)
+
     users = User.query.order_by(User.id.asc()).all()
     locations = {loc.user_id: loc for loc in DeviceLocation.query.all()}
     live_devs = LiveDevice.query.order_by(LiveDevice.updated_at.desc()).all()
-    now_ist = datetime.utcnow() + timedelta(hours=5, minutes=30)
 
     user_cards = []
     for u in users:
