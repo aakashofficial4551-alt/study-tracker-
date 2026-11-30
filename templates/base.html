@@ -324,7 +324,10 @@
 
     <nav class="navbar">
         <a href="{{ url_for('dashboard.dashboard') }}" class="brand" style="display:flex; align-items:center; gap:9px;">
-            <img src="/static/icons/icon-192.png" alt="UR" style="width:30px; height:30px; border-radius:8px; object-fit:cover;">
+            <span id="ur-brand-badge" style="display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:9px; background:var(--grad-primary); color:#ffffff; font-size:0.78rem; font-weight:900; -webkit-text-fill-color:#ffffff; flex-shrink:0; overflow:hidden;">
+                <img src="/static/icons/icon-192.png" alt="" style="width:100%; height:100%; object-fit:cover;" onload="this.parentElement.style.background='transparent';" onerror="this.remove();">
+                <span class="ur-fallback-txt">UR</span>
+            </span>
             <span>UR RECORDS</span>
         </a>
         <div class="desktop-nav">
