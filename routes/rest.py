@@ -104,6 +104,9 @@ def feed():
     target_id = request.args.get("u", type=int)
     after_id = request.args.get("after", type=int) or 0
     cutoff = get_ist_now() - timedelta(minutes=ONLINE_WINDOW_MINUTES)
+    thirty_days_ago = get_ist_now() - timedelta(days=30)
+    if RestMessage.query.filter(RestMessage.created_at < thirty_days_ago).delete(synchronize_session=False):
+        db.session.commit()
 
     # Mark incoming messages as seen when user opens Rest
     if auth_disabled:
