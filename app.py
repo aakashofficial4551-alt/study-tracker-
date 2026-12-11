@@ -285,9 +285,3 @@ def service_worker():
 if __name__ == "__main__":
     app.run(debug=True)
 ```[cite: 10]
-
-### Deploy & Check
-1. GitHub par `app.py` replace karke commit karo aur Render mein **Manual Deploy - Deploy latest commit** dabao.
-2. App khol kar login karo—ab `PERMANENT_SESSION_LIFETIME` aur `REMEMBER_COOKIE_DURATION` 365 din set hain, isliye Render restart hone ke baad bhi session aasani se expire nahi hoga[cite: 10].
-
-Agar Render par deploy ke baad koi log error aaye to bata dena, main turant check kar lunga.
