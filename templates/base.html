@@ -424,6 +424,23 @@
             try {
                 if ("serviceWorker" in navigator) {
                     const reg = await navigator.serviceWorker.getRegistration();
+                    // Save & Restore Progress Snapshot for Offline Viewing
+        (function () {
+            const container = document.getElementById("main-container");
+            const pageKey = "ur_snap_" + window.location.pathname;
+
+            if (navigator.onLine && container && container.innerHTML.trim().length > 120) {
+                try {
+                    localStorage.setItem(pageKey, container.innerHTML);
+                    localStorage.setItem("ur_logged_in", "true");
+                } catch (e) {}
+            } else if (!navigator.onLine && container) {
+                const cachedHtml = localStorage.getItem(pageKey);
+                if (cachedHtml && (!container.innerHTML.trim() || container.innerHTML.includes("login"))) {
+                    container.innerHTML = cachedHtml;
+                }
+            }
+        })();
                     if (reg && reg.showNotification) {
                         reg.showNotification("UR RECORDS", {
                             body: "Take a break",
