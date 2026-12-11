@@ -284,4 +284,3 @@ def service_worker():
 
 if __name__ == "__main__":
     app.run(debug=True)
-```[cite: 10]
