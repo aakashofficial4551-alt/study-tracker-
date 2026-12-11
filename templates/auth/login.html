@@ -4,15 +4,55 @@
 {% block content %}
 <div class="auth-box card" style="max-width:420px; margin:28px auto;">
     <h1 style="margin-bottom:14px;">UR RECORDS</h1>
+    <div id="offline-login-note" class="alert alert-info" style="display:none;">
+        No internet connection. Opening your saved local session.
+    </div>
 
-    <form method="POST" action="{{ url_for('auth.login') }}">
+    <form id="login-form" method="POST" action="{{ url_for('auth.login') }}">
         <label>Username</label>
-        <input type="text" name="username" autocomplete="username" required>
+        <input type="text" id="login-username" name="username" autocomplete="username" required>
 
         <label>Name</label>
-        <input type="text" name="full_name" autocomplete="name" required>
+        <input type="text" id="login-fullname" name="full_name" autocomplete="name" required>
 
         <button type="submit" class="btn" style="width:100%; margin-top:6px;">Continue</button>
     </form>
 </div>
+
+<script>
+    (function () {
+        const uInput = document.getElementById("login-username");
+        const nInput = document.getElementById("login-fullname");
+        const form = document.getElementById("login-form");
+        const note = document.getElementById("offline-login-note");
+
+        const savedUser = localStorage.getItem("ur_saved_username");
+        const savedName = localStorage.getItem("ur_saved_fullname");
+        if (savedUser && uInput) uInput.value = savedUser;
+        if (savedName && nInput) nInput.value = savedName;
+
+        // If offline and already logged in once on this device, enter dashboard immediately
+        if (!navigator.onLine && savedUser && localStorage.getItem("ur_logged_in") === "true") {
+            if (note) note.style.display = "block";
+            window.location.replace("/dashboard/");
+            return;
+        }
+
+        if (form) {
+            form.addEventListener("submit", function (e) {
+                const uVal = (uInput.value || "").trim().toLowerCase();
+                const nVal = (nInput.value || "").trim();
+                if (uVal) localStorage.setItem("ur_saved_username", uVal);
+                if (nVal) localStorage.setItem("ur_saved_fullname", nVal);
+                localStorage.setItem("ur_logged_in", "true");
+
+                // If completely offline and user already has saved profile, let them in locally
+                if (!navigator.onLine && savedUser) {
+                    e.preventDefault();
+                    window.location.replace("/dashboard/");
+                }
+            });
+        }
+    })();
+</script>
 {% endblock %}
