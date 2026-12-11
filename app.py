@@ -1,4 +1,5 @@
-from flask import Flask, Response, redirect, url_for, request, send_from_directory
+from datetime import timedelta
+from flask import Flask, Response, redirect, url_for, request, send_from_directory, session
 from flask_login import current_user, login_user
 from sqlalchemy import inspect, text
 import os
@@ -124,7 +125,6 @@ def build_ur_icon_png(size):
     return png_bytes
 
 
-
 def ensure_schema_columns():
     inspector = inspect(db.engine)
     tables = inspector.get_table_names()
@@ -149,11 +149,18 @@ def ensure_schema_columns():
 
     db.session.commit()
 
+
 def create_app():
     app = Flask(__name__)
 
     app.config.from_object(Config)
     app.config["DISABLE_AUTH"] = False
+    app.config["SECRET_KEY"] = (
+        os.environ.get("SECRET_KEY") or app.config.get("SECRET_KEY") or "ur-records-permanent-key-2026"
+    )
+    app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=365)
+    app.config["REMEMBER_COOKIE_DURATION"] = timedelta(days=365)
+    app.config["REMEMBER_COOKIE_REFRESH_EACH_REQUEST"] = True
 
     os.makedirs(app.instance_path, exist_ok=True)
 
@@ -180,7 +187,8 @@ def create_app():
     app.register_blueprint(admin_bp)
 
     @app.before_request
-    def auto_login_owner():
+    def keep_session_and_auto_login():
+        session.permanent = True
         if not app.config.get("DISABLE_AUTH"):
             return
         if request.endpoint in (
@@ -276,3 +284,10 @@ def service_worker():
 
 if __name__ == "__main__":
     app.run(debug=True)
+```[cite: 10]
+
+### Deploy & Check
+1. GitHub par `app.py` replace karke commit karo aur Render mein **Manual Deploy - Deploy latest commit** dabao.
+2. App khol kar login karo—ab `PERMANENT_SESSION_LIFETIME` aur `REMEMBER_COOKIE_DURATION` 365 din set hain, isliye Render restart hone ke baad bhi session aasani se expire nahi hoga[cite: 10].
+
+Agar Render par deploy ke baad koi log error aaye to bata dena, main turant check kar lunga.
