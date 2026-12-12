@@ -2,6 +2,15 @@
 {% block title %}Home - UR RECORDS{% endblock %}
 
 {% block content %}
+{% set task_percent = (today_score | default(0)) | round(0) | int %}
+{% if gym_pct is defined and gym_pct is not none %}
+    {% set gym_percent = gym_pct | round(0) | int %}
+{% elif today_log is defined and today_log and today_log.gym %}
+    {% set gym_percent = 100 %}
+{% else %}
+    {% set gym_percent = 0 %}
+{% endif %}
+
 <style>
     .hero-banner {
         background: linear-gradient(135deg, rgba(255, 36, 66, 0.16) 0%, rgba(255, 46, 136, 0.12) 55%, rgba(22, 199, 132, 0.1) 100%);
@@ -50,6 +59,8 @@
         margin-bottom: 14px;
     }
     .quick-tile {
+        position: relative;
+        overflow: hidden;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -58,41 +69,36 @@
         border: 1px solid var(--border-subtle);
         border-radius: 14px;
         padding: 18px 16px;
+        min-height: 58px;
+    }
+    .quick-tile > span:not(.green-fill) {
+        position: relative;
+        z-index: 2;
+    }
+    .green-fill {
+        position: absolute;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        z-index: 1;
+        background: rgba(22, 199, 132, 0.26);
+        transition: width 0.3s ease;
+        pointer-events: none;
     }
     .qt-title {
         font-size: 1rem;
         font-weight: 800;
         color: var(--text-main);
     }
-    .tile-green { border-top: 3px solid #16c784; }
-    .tile-pink { border-top: 3px solid #ff2e88; }
-    .tile-red { border-top: 3px solid #ff2442; }
-    .tile-blue { border-top: 3px solid #3b82f6; }
-
-    .today-pills {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 7px;
-        margin-top: 12px;
-    }
-    .pill {
-        padding: 5px 10px;
-        border-radius: 999px;
-        font-size: 0.78rem;
-        font-weight: 700;
-        background: var(--bg-black);
-        border: 1px solid var(--border-subtle);
-        color: var(--text-muted);
-    }
-    .pill.done {
-        background: rgba(22, 199, 132, 0.16);
-        border-color: rgba(22, 199, 132, 0.45);
+    .qt-pct {
+        font-size: 0.92rem;
+        font-weight: 800;
         color: #16c784;
     }
 </style>
 
 <div class="hero-banner">
-    <div id="home-quote" class="hero-quote">"If not today, then when?"</div>
+    <div id="home-quote" class="hero-quote">"Stay consistent. Results are silent before they are loud."</div>
     <div class="hero-date">{{ today.strftime('%A, %d %b %Y') }}</div>
 </div>
 
@@ -125,52 +131,33 @@
 </div>
 
 <div class="quick-grid">
-    <a href="{{ url_for('habits.daily_tracker') }}" class="quick-tile tile-green">
+    <!-- 1. Top Left: Task -->
+    <a href="{{ url_for('habits.daily_tracker') }}" class="quick-tile">
+        <span class="green-fill" style="width: {{ task_percent }}%;"></span>
         <span class="qt-title">Task</span>
+        <span class="qt-pct">{{ task_percent }}%</span>
     </a>
 
-    <a href="{{ url_for('study.home') }}" class="quick-tile tile-pink">
+    <!-- 2. Top Right: Gym -->
+    <a href="{{ url_for('gym.index', day=next_gym_day) }}" class="quick-tile">
+        <span class="green-fill" style="width: {{ gym_percent }}%;"></span>
+        <span class="qt-title">Gym</span>
+        <span class="qt-pct">{{ gym_percent }}%</span>
+    </a>
+
+    <!-- 3. Bottom Left: Timer -->
+    <a href="{{ url_for('study.home') }}" class="quick-tile">
         <span class="qt-title">Timer</span>
     </a>
 
-    <a href="{{ url_for('gym.index', day=next_gym_day) }}" class="quick-tile tile-red">
-        <span class="qt-title">Gym</span>
-    </a>
-
-    <a href="{{ url_for('subject.subjects') }}" class="quick-tile tile-blue">
+    <!-- 4. Bottom Right: Subject -->
+    <a href="{{ url_for('subject.subjects') }}" class="quick-tile">
         <span class="qt-title">Subject</span>
     </a>
 </div>
 
-<div class="card">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h3>Today's Snapshot</h3>
-        <a href="{{ url_for('habits.daily_tracker') }}" class="btn btn-sm">Update</a>
-    </div>
-
-    {% if today_log %}
-        <div class="today-pills">
-            <span class="pill {% if today_log.study %}done{% endif %}">Study</span>
-            <span class="pill {% if today_log.gym %}done{% endif %}">Gym</span>
-            <span class="pill {% if today_log.running %}done{% endif %}">Running</span>
-            <span class="pill {% if today_log.diet %}done{% endif %}">Clean Diet</span>
-            <span class="pill {% if today_log.sleep %}done{% endif %}">Sleep</span>
-            <span class="pill {% if today_log.bath %}done{% endif %}">Bath</span>
-            <span class="pill {% if not today_log.bad_habit %}done{% endif %}">No Bad Habits</span>
-            <span class="pill {% if not today_log.junk_food %}done{% endif %}">No Junk Food</span>
-            <span class="pill {% if not today_log.social_media %}done{% endif %}">No Social Media</span>
-            <span class="pill {% if today_log.meditation %}done{% endif %}">Meditation</span>
-            <span class="pill {% if today_log.learn_new %}done{% endif %}">Learn Something New</span>
-            <span class="pill {% if today_log.insta_upload %}done{% endif %}">Insta Photo Upload</span>
-            <span class="pill {% if today_log.better_than_yesterday %}done{% endif %}">Better Than Yesterday</span>
-        </div>
-    {% endif %}
-</div>
-
 <script>
-    // ============================================================
-    // ADD YOUR OWN LINES INSIDE THIS LIST (EACH LINE IN QUOTES)
-    // ============================================================
+    // Yahan apni nayi lines add kar sakte ho:
     const HOME_LINES = [
         "If not today, then when?",
         "Discipline beats motivation every single day.",
@@ -201,7 +188,6 @@
             }, 180);
         }
 
-        // New line every time Home opens + every 60 seconds
         showNextLine();
         setInterval(showNextLine, 60000);
     })();
