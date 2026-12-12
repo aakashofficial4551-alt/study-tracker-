@@ -1,25 +1,21 @@
 from datetime import datetime, timedelta
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from flask_login import login_required, current_user
 
 from extensions import db
 from models.gym import GymLog
 
-gym_bp = Blueprint(
-    "gym",
-    __name__,
-    url_prefix="/gym"
-)
+gym_bp = Blueprint("gym", __name__, url_prefix="/gym")
 
-WORKOUT_PLAN = {
+GYM_DAYS = {
     1: {
         "title": "Chest & Triceps",
         "exercises": [
             "Flat Bench Press",
             "Incline Dumbbell Press",
-            "Cable Chest Fly",
-            "Push-Ups",
-            "Tricep Rope Pushdown",
+            "Chest Flys",
+            "Cable Crossovers",
+            "Tricep Pushdowns",
             "Overhead Tricep Extension",
             "Dips",
         ],
@@ -27,29 +23,17 @@ WORKOUT_PLAN = {
     2: {
         "title": "Back & Biceps",
         "exercises": [
-            "Pull-Ups / Lat Pulldown",
-            "Barbell / Dumbbell Row",
-            "Seated Cable Row",
-            "Face Pulls",
-            "Barbell Bicep Curl",
+            "Lat Pulldowns",
+            "Barbell Rows",
+            "Seated Cable Rows",
+            "T-Bar Row",
+            "Barbell Bicep Curls",
             "Hammer Curls",
-            "Preacher Curl",
+            "Concentration Curls",
         ],
     },
+    # Swapped: previously Day 4 -> now Day 3
     3: {
-        "title": "Shoulder & Abs",
-        "exercises": [
-            "Overhead Shoulder Press",
-            "Lateral Raises",
-            "Front Raises",
-            "Rear Delt Fly",
-            "Dumbbell Shrugs",
-            "Hanging Leg Raises",
-            "Plank",
-            "Crunches",
-        ],
-    },
-    4: {
         "title": "Legs & Squats",
         "exercises": [
             "Squats",
@@ -60,88 +44,102 @@ WORKOUT_PLAN = {
             "Calf Raises",
         ],
     },
+    # Swapped: previously Day 3 -> now Day 4
+    4: {
+        "title": "Shoulders & Abs",
+        "exercises": [
+            "Overhead Press",
+            "Lateral Raises",
+            "Front Raises",
+            "Rear Delt Flys",
+            "Shrugs",
+            "Planks",
+            "Crunches",
+        ],
+    },
 }
 
 
-def get_ist_today():
-    return (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
+def get_ist_now():
+    return datetime.utcnow() + timedelta(hours=5, minutes=30)
 
 
-@gym_bp.route("/")
+@gym_bp.route("/", methods=["GET", "POST"])
 @login_required
 def index():
-    today = get_ist_today()
-    logs = (
+    now_ist = get_ist_now()
+    try:
+        day = int(request.values.get("day") or 1)
+    except ValueError:
+        day = 1
+    if day not in GYM_DAYS:
+        day = 1
+
+    plan = GYM_DAYS[day]
+    total_ex = len(plan["exercises"])
+
+    if request.method == "POST":
+        checked = request.form.getlist("completed_exercises")
+        done_count = len(checked)
+        pct = round((done_count / total_ex) * 100) if total_ex > 0 else 0
+
+        date_str = request.form.get("log_date")
+        try:
+            log_date = datetime.strptime(date_str, "%Y-%m-%d").date() if date_str else now_ist.date()
+        except ValueError:
+            log_date = now_ist.date()
+
+        try:
+            duration_min = int(request.form.get("duration_min") or 60)
+        except ValueError:
+            duration_min = 60
+
+        notes = (request.form.get("notes") or "").strip()
+
+        entry = GymLog(
+            user_id=current_user.id,
+            day_number=day,
+            muscle_group=plan["title"],
+            log_date=log_date,
+            duration_min=duration_min,
+            notes=notes,
+        )
+        # Store optional done/total attributes if model has them
+        if hasattr(entry, "done_count"):
+            entry.done_count = done_count
+        if hasattr(entry, "total_count"):
+            entry.total_count = total_ex
+
+        db.session.add(entry)
+        db.session.commit()
+
+        session["last_gym_pct"] = pct
+        flash("Saved.", "success")
+        return redirect(url_for("gym.index", day=day))
+
+    history = (
         GymLog.query
         .filter_by(user_id=current_user.id)
-        .order_by(GymLog.workout_date.desc(), GymLog.id.desc())
-        .limit(25)
+        .order_by(GymLog.log_date.desc(), GymLog.id.desc())
+        .limit(20)
         .all()
     )
 
-    last_log = logs[0] if logs else None
-    next_day = ((last_log.day_number % 4) + 1) if last_log else 1
-
-    active_day = request.args.get("day", type=int) or next_day
-    if active_day not in WORKOUT_PLAN:
-        active_day = 1
-
     return render_template(
         "gym/index.html",
-        plan=WORKOUT_PLAN,
-        active_day=active_day,
-        logs=logs,
-        today=today,
+        gym_days=GYM_DAYS,
+        day=day,
+        history=history,
+        today_str=now_ist.strftime("%Y-%m-%d"),
     )
 
 
-@gym_bp.route("/log", methods=["POST"])
+@gym_bp.route("/delete/<int:log_id>", methods=["POST"])
 @login_required
-def log_workout():
-    day_number = int(request.form.get("day_number") or 1)
-    if day_number not in WORKOUT_PLAN:
-        day_number = 1
-
-    plan_day = WORKOUT_PLAN[day_number]
-    checked = request.form.getlist("exercises")
-    duration_mins = int(request.form.get("duration_mins") or 0)
-    notes = (request.form.get("notes") or "").strip()
-    date_str = request.form.get("workout_date")
-
-    try:
-        workout_date = (
-            datetime.strptime(date_str, "%Y-%m-%d").date()
-            if date_str
-            else get_ist_today()
-        )
-    except ValueError:
-        workout_date = get_ist_today()
-
-    new_log = GymLog(
-        user_id=current_user.id,
-        workout_date=workout_date,
-        day_number=day_number,
-        day_title=plan_day["title"],
-        exercises_done=", ".join(checked),
-        completed_count=len(checked),
-        total_count=len(plan_day["exercises"]),
-        duration_mins=duration_mins,
-        notes=notes,
-    )
-
-    db.session.add(new_log)
-    db.session.commit()
-
-    flash("Saved.", "success")
-    return redirect(url_for("gym.index", day=(day_number % 4) + 1))
-
-
-@gym_bp.route("/delete/<int:id>")
-@login_required
-def delete_log(id):
-    log = GymLog.query.get_or_404(id)
-    if log.user_id == current_user.id:
-        db.session.delete(log)
+def delete_log(log_id):
+    entry = GymLog.query.get_or_404(log_id)
+    if entry.user_id == current_user.id:
+        db.session.delete(entry)
         db.session.commit()
         flash("Deleted.", "info")
     return redirect(url_for("gym.index"))
