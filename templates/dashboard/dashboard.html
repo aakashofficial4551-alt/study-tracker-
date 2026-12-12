@@ -3,13 +3,7 @@
 
 {% block content %}
 {% set task_percent = (today_score | default(0)) | round(0) | int %}
-{% if gym_pct is defined and gym_pct is not none %}
-    {% set gym_percent = gym_pct | round(0) | int %}
-{% elif today_log is defined and today_log and today_log.gym %}
-    {% set gym_percent = 100 %}
-{% else %}
-    {% set gym_percent = 0 %}
-{% endif %}
+{% set gym_percent = (gym_pct | default(0)) | round(0) | int %}
 
 <style>
     .hero-banner {
@@ -131,33 +125,32 @@
 </div>
 
 <div class="quick-grid">
-    <!-- 1. Top Left: Task -->
+    <!-- Top Left: Task -->
     <a href="{{ url_for('habits.daily_tracker') }}" class="quick-tile">
         <span class="green-fill" style="width: {{ task_percent }}%;"></span>
         <span class="qt-title">Task</span>
         <span class="qt-pct">{{ task_percent }}%</span>
     </a>
 
-    <!-- 2. Top Right: Gym -->
+    <!-- Top Right: Gym -->
     <a href="{{ url_for('gym.index', day=next_gym_day) }}" class="quick-tile">
-        <span class="green-fill" style="width: {{ gym_percent }}%;"></span>
+        <span id="home-gym-fill" class="green-fill" style="width: {{ gym_percent }}%;"></span>
         <span class="qt-title">Gym</span>
-        <span class="qt-pct">{{ gym_percent }}%</span>
+        <span id="home-gym-pct" class="qt-pct">{{ gym_percent }}%</span>
     </a>
 
-    <!-- 3. Bottom Left: Timer -->
+    <!-- Bottom Left: Timer -->
     <a href="{{ url_for('study.home') }}" class="quick-tile">
         <span class="qt-title">Timer</span>
     </a>
 
-    <!-- 4. Bottom Right: Subject -->
+    <!-- Bottom Right: Subject -->
     <a href="{{ url_for('subject.subjects') }}" class="quick-tile">
         <span class="qt-title">Subject</span>
     </a>
 </div>
 
 <script>
-    // Yahan apni nayi lines add kar sakte ho:
     const HOME_LINES = [
         "If not today, then when?",
         "Discipline beats motivation every single day.",
@@ -190,6 +183,24 @@
 
         showNextLine();
         setInterval(showNextLine, 60000);
+    })();
+
+    // Sync real Gym exercise percentage from Gym tab
+    (function () {
+        const todayStr = "{{ today.strftime('%Y-%m-%d') }}";
+        const savedDate = localStorage.getItem("ur_gym_pct_date");
+        const savedGymPct = localStorage.getItem("ur_gym_pct");
+        const serverPct = {{ gym_percent }};
+
+        let finalPct = serverPct;
+        if (savedDate === todayStr && savedGymPct !== null) {
+            finalPct = Math.max(0, Math.min(100, parseInt(savedGymPct, 10) || 0));
+        }
+
+        const pctText = document.getElementById("home-gym-pct");
+        const pctFill = document.getElementById("home-gym-fill");
+        if (pctText) pctText.textContent = finalPct + "%";
+        if (pctFill) pctFill.style.width = finalPct + "%";
     })();
 </script>
 {% endblock %}
