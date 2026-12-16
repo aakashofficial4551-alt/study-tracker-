@@ -55,7 +55,11 @@ def daily_tracker():
     today = now_ist.date()
     today_key = today.strftime("%Y-%m-%d")
 
-    log = DailyProgress.query.filter_by(user_id=current_user.id, date=today).first()
+    log = None
+    try:
+        log = DailyProgress.query.filter_by(user_id=current_user.id, date=today).first()
+    except Exception:
+        log = None
 
     if request.method == "POST":
         if not log:
@@ -64,29 +68,34 @@ def daily_tracker():
 
         form_keys = set(request.form.keys())
 
-        # Positive habits: checked in form -> True, else False
         for field in POSITIVE_HABIT_FIELDS:
             if hasattr(log, field):
-                setattr(log, field, field in form_keys)
+                try:
+                    setattr(log, field, field in form_keys)
+                except Exception:
+                    pass
 
-        # Negative habits (bad_habit, junk_food, social_media):
-        # Supports either "avoided_<field>" checkbox or direct "<field>" checkbox
         for field in NEGATIVE_HABIT_FIELDS:
             if hasattr(log, field):
-                avoid_key = f"avoided_{field}"
-                if avoid_key in form_keys:
-                    setattr(log, field, False)
-                elif field in form_keys:
-                    val = str(request.form.get(field) or "").strip().lower()
-                    setattr(log, field, val in ("1", "true", "on", "yes"))
-                else:
-                    setattr(log, field, True)
+                try:
+                    avoid_key = f"avoided_{field}"
+                    if avoid_key in form_keys:
+                        setattr(log, field, False)
+                    elif field in form_keys:
+                        val = str(request.form.get(field) or "").strip().lower()
+                        setattr(log, field, val in ("1", "true", "on", "yes"))
+                    else:
+                        setattr(log, field, True)
+                except Exception:
+                    pass
 
         pct = calculate_task_percentage(log)
-        if hasattr(log, "score"):
-            log.score = pct
-        elif hasattr(log, "completion_pct"):
-            log.completion_pct = pct
+        for score_field in ("score", "completion_pct", "percentage"):
+            if hasattr(log, score_field):
+                try:
+                    setattr(log, score_field, pct)
+                except Exception:
+                    pass
 
         db.session.commit()
 
@@ -100,10 +109,16 @@ def daily_tracker():
         return redirect(url_for("habits.daily_tracker"))
 
     current_pct = calculate_task_percentage(log)
+    if current_pct == 0:
+        task_pct_map = session.get("task_pct_by_date") or {}
+        if today_key in task_pct_map:
+            current_pct = int(task_pct_map[today_key] or 0)
+
     return render_template(
         "habits/daily_tracker.html",
         today=today,
         log=log,
         today_log=log,
         task_pct=current_pct,
+        today_score=current_pct,
     )
