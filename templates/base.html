@@ -673,23 +673,3 @@
     </script>
 </body>
 </html>
-```[cite: 14]
-
-### Deploy & Verify Steps
-
-<Steps>
-  <Step subtitle="GitHub — static/icons/" title="Dono files static/icons/ mein exact naam se rakho">
-    Upload ki gayi dono images ka naam `icon-192.png` aur `icon-512.png` rakhkar `static/icons/` folder mein commit karo (jaisa `base (3).html` mein `/static/icons/icon-192.png` set hai)[cite: 14].
-    *Verification:* GitHub par `static/icons/icon-192.png` aur `static/icons/icon-512.png` dono files exist karni chahiye.
-  </Step>
-  <Step subtitle="GitHub — base.html" title="base.html ko is code se update karo">
-    Apni `base.html` file mein upar wala code paste karke **Commit changes** dabao[cite: 14].
-    *Verification:* Navbar ke `UR` badge ke andar `/static/icons/icon-192.png` load hone par `UR` fallback text hat kar logo image dikhegi[cite: 14].
-  </Step>
-  <Step subtitle="Render & Browser" title="Manual Deploy karke hard reload se logo check karo">
-    Render mein **Manual Deploy - Deploy latest commit** dabao, live hone ke baad browser mein `Ctrl + Shift + R` (ya site data clear) karke logo aur browser tab icon check karo.
-    *Verification:* Top bar, favicon, aur PWA install icon par naya `UR` logo bina error ke dikhega[cite: 14].
-  </Step>
-</Steps>
-
-<FollowUp label="Want me to check manifest.json next so PWA icons match /static/icons/?" query="Check manifest.json icon paths so they point cleanly to /static/icons/icon-192.png and /static/icons/icon-512.png."/>
