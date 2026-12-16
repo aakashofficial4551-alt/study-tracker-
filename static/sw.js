@@ -1,67 +1,88 @@
-const CACHE_NAME = "ur-records-v2";
-const STATIC_ASSETS = [
+const CACHE_NAME = "ur-records-offline-v1";
+const CORE_URLS = [
   "/",
-  "/auth/login",
   "/dashboard/",
   "/daily/",
   "/gym/",
-  "/study/",
-  "/subjects/",
-  "/settings/",
-  "/manifest.json",
-  "/static/icons/icon-192.png",
-  "/static/icons/icon-512.png"
+  "/subjects/"
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
+    caches.open(CACHE_NAME).then((cache) => {
+      return Promise.allSettled(
+        CORE_URLS.map((url) =>
+          fetch(url, { credentials: "include" }).then((res) => {
+            if (res && res.ok && !res.redirected) {
+              return cache.put(url, res.clone());
+            }
+          })
+        )
+      );
+    }).then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+      Promise.all(
+        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+      )
+    ).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
+  const req = event.request;
+  if (req.method !== "GET") {
+    return;
+  }
 
-  if (event.request.mode === "navigate") {
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // Page navigation requests: Network first, fallback to cached page or /dashboard/
+  if (req.mode === "navigate") {
     event.respondWith(
-      fetch(event.request)
+      fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(event.request, copy)).catch(() => {});
+          if (res && res.ok && !res.redirected) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
           return res;
         })
-        .catch(() =>
-          caches.match(event.request).then(
-            (cached) => cached || caches.match("/dashboard/") || caches.match("/auth/login")
-          )
-        )
+        .catch(async () => {
+          const cache = await caches.open(CACHE_NAME);
+          const exact = await cache.match(req);
+          if (exact) return exact;
+          const dash = await cache.match("/dashboard/");
+          if (dash) return dash;
+          return new Response(
+            "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>UR RECORDS - Offline</title><style>body{background:#0b0b0f;color:#fff;font-family:sans-serif;padding:24px;text-align:center}button{background:#ff2e88;color:#fff;border:0;padding:12px 20px;border-radius:10px;font-weight:700;margin-top:14px}</style></head><body><h2>Offline Mode</h2><p>Saved cached data is available once online or from previously opened pages.</p><button onclick='location.reload()'>Retry</button></body></html>",
+            { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } }
+          );
+        })
     );
     return;
   }
 
+  // Static assets & scripts/styles: Cache first, update in background
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkFetch = fetch(event.request)
+    caches.match(req).then((cached) => {
+      const networkFetch = fetch(req)
         .then((res) => {
-          if (res && res.status === 200) {
+          if (res && res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(event.request, copy)).catch(() => {});
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
           }
           return res;
         })
         .catch(() => cached);
+
       return cached || networkFetch;
     })
   );
