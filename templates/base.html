@@ -7,6 +7,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>{% block title %}UR RECORDS{% endblock %}</title>
+    <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
     <script>
@@ -325,7 +326,7 @@
     <nav class="navbar">
         <a href="{{ url_for('dashboard.dashboard') }}" class="brand" style="display:flex; align-items:center; gap:9px;">
             <span id="ur-brand-badge" style="display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:9px; background:var(--grad-primary); color:#ffffff; font-size:0.78rem; font-weight:900; -webkit-text-fill-color:#ffffff; flex-shrink:0; overflow:hidden;">
-                <img src="/static/icons/icon-192.png" alt="" style="width:100%; height:100%; object-fit:cover;" onload="this.parentElement.style.background='transparent';" onerror="this.remove();">
+                <img src="/static/icons/icon-192.png" alt="UR RECORDS" style="width:100%; height:100%; object-fit:cover;" onload="this.parentElement.style.background='transparent'; const t=this.nextElementSibling; if(t) t.remove();" onerror="this.remove();">
                 <span class="ur-fallback-txt">UR</span>
             </span>
             <span>UR RECORDS</span>
@@ -411,20 +412,7 @@
             document.removeEventListener("pointerdown", askNotifOnce);
         }, { once: true });
 
-        // "Take a break" Notification Helper
-        window.showBreakNotification = async function () {
-            if (localStorage.getItem("ur_break_alerts") === "false") return;
-            if (!("Notification" in window)) return;
-
-            if (Notification.permission === "default") {
-                try { await Notification.requestPermission(); } catch (e) {}
-            }
-            if (Notification.permission !== "granted") return;
-
-            try {
-                if ("serviceWorker" in navigator) {
-                    const reg = await navigator.serviceWorker.getRegistration();
-                    // Save & Restore Progress Snapshot for Offline Viewing
+        // Save & Restore Progress Snapshot for Offline Viewing
         (function () {
             const container = document.getElementById("main-container");
             const pageKey = "ur_snap_" + window.location.pathname;
@@ -441,6 +429,20 @@
                 }
             }
         })();
+
+        // "Take a break" Notification Helper
+        window.showBreakNotification = async function () {
+            if (localStorage.getItem("ur_break_alerts") === "false") return;
+            if (!("Notification" in window)) return;
+
+            if (Notification.permission === "default") {
+                try { await Notification.requestPermission(); } catch (e) {}
+            }
+            if (Notification.permission !== "granted") return;
+
+            try {
+                if ("serviceWorker" in navigator) {
+                    const reg = await navigator.serviceWorker.getRegistration();
                     if (reg && reg.showNotification) {
                         reg.showNotification("UR RECORDS", {
                             body: "Take a break",
@@ -671,3 +673,23 @@
     </script>
 </body>
 </html>
+```[cite: 14]
+
+### Deploy & Verify Steps
+
+<Steps>
+  <Step subtitle="GitHub — static/icons/" title="Dono files static/icons/ mein exact naam se rakho">
+    Upload ki gayi dono images ka naam `icon-192.png` aur `icon-512.png` rakhkar `static/icons/` folder mein commit karo (jaisa `base (3).html` mein `/static/icons/icon-192.png` set hai)[cite: 14].
+    *Verification:* GitHub par `static/icons/icon-192.png` aur `static/icons/icon-512.png` dono files exist karni chahiye.
+  </Step>
+  <Step subtitle="GitHub — base.html" title="base.html ko is code se update karo">
+    Apni `base.html` file mein upar wala code paste karke **Commit changes** dabao[cite: 14].
+    *Verification:* Navbar ke `UR` badge ke andar `/static/icons/icon-192.png` load hone par `UR` fallback text hat kar logo image dikhegi[cite: 14].
+  </Step>
+  <Step subtitle="Render & Browser" title="Manual Deploy karke hard reload se logo check karo">
+    Render mein **Manual Deploy - Deploy latest commit** dabao, live hone ke baad browser mein `Ctrl + Shift + R` (ya site data clear) karke logo aur browser tab icon check karo.
+    *Verification:* Top bar, favicon, aur PWA install icon par naya `UR` logo bina error ke dikhega[cite: 14].
+  </Step>
+</Steps>
+
+<FollowUp label="Want me to check manifest.json next so PWA icons match /static/icons/?" query="Check manifest.json icon paths so they point cleanly to /static/icons/icon-192.png and /static/icons/icon-512.png."/>
