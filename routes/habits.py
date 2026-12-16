@@ -3,7 +3,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 
 from extensions import db
-from models.habits import DailyProgress
+from models.habits import DailyProgress, ensure_habit_columns
 
 habits_bp = Blueprint(
     "habits",
@@ -57,9 +57,18 @@ def build_period_stats(all_logs, today_date, days_count):
             "meditation_days": 0,
             "insta_days": 0,
             "better_days": 0,
+            "diary_days": 0,
+            "record_video_days": 0,
+            "walking_30m_days": 0,
+            "typing_practice_days": 0,
+            "prayer_days": 0,
+            "hair_care_days": 0,
+            "home_workout_days": 0,
+            "water_5l_days": 0,
             "clean_bad_habit": 0,
             "clean_junk_food": 0,
             "clean_social_media": 0,
+            "clean_no_game": 0,
             "total_study_hrs": 0.0,
             "total_gym_mins": 0,
             "total_run_mins": 0,
@@ -81,9 +90,18 @@ def build_period_stats(all_logs, today_date, days_count):
         "meditation_days": sum(1 for l in period_logs if l.meditation),
         "insta_days": sum(1 for l in period_logs if l.insta_upload),
         "better_days": sum(1 for l in period_logs if l.better_than_yesterday),
+        "diary_days": sum(1 for l in period_logs if getattr(l, "diary", False)),
+        "record_video_days": sum(1 for l in period_logs if getattr(l, "record_video", False)),
+        "walking_30m_days": sum(1 for l in period_logs if getattr(l, "walking_30m", False)),
+        "typing_practice_days": sum(1 for l in period_logs if getattr(l, "typing_practice", False)),
+        "prayer_days": sum(1 for l in period_logs if getattr(l, "prayer", False)),
+        "hair_care_days": sum(1 for l in period_logs if getattr(l, "hair_care", False)),
+        "home_workout_days": sum(1 for l in period_logs if getattr(l, "home_workout", False)),
+        "water_5l_days": sum(1 for l in period_logs if getattr(l, "water_5l", False)),
         "clean_bad_habit": sum(1 for l in period_logs if not l.bad_habit),
         "clean_junk_food": sum(1 for l in period_logs if not l.junk_food),
         "clean_social_media": sum(1 for l in period_logs if not l.social_media),
+        "clean_no_game": sum(1 for l in period_logs if not getattr(l, "no_game", True)),
         "total_study_hrs": round(sum(l.study_hours or 0 for l in period_logs), 1),
         "total_gym_mins": sum(l.gym_mins or 0 for l in period_logs),
         "total_run_mins": sum(l.running_mins or 0 for l in period_logs),
@@ -95,6 +113,7 @@ def build_period_stats(all_logs, today_date, days_count):
 @habits_bp.route("/")
 @login_required
 def daily_tracker():
+    ensure_habit_columns()
     today = get_ist_today()
     date_str = request.args.get("date")
 
@@ -140,6 +159,7 @@ def daily_tracker():
 @habits_bp.route("/save", methods=["POST"])
 @login_required
 def save_daily():
+    ensure_habit_columns()
     today = get_ist_today()
     date_str = request.form.get("log_date")
 
@@ -164,6 +184,7 @@ def save_daily():
         )
         db.session.add(entry)
 
+    # Positive checkboxes
     entry.study = "study" in request.form
     entry.gym = "gym" in request.form
     entry.running = "running" in request.form
@@ -174,17 +195,29 @@ def save_daily():
     entry.meditation = "meditation" in request.form
     entry.insta_upload = "insta_upload" in request.form
     entry.better_than_yesterday = "better_than_yesterday" in request.form
+    entry.diary = "diary" in request.form
+    entry.record_video = "record_video" in request.form
+    entry.walking_30m = "walking_30m" in request.form
+    entry.typing_practice = "typing_practice" in request.form
+    entry.prayer = "prayer" in request.form
+    entry.hair_care = "hair_care" in request.form
+    entry.home_workout = "home_workout" in request.form
+    entry.water_5l = "water_5l" in request.form
 
-    entry.bad_habit = "no_bad_habits" not in request.form
+    # Restraint checkboxes (checked = clean / avoided)
+    entry.bad_habit = ("no_porn" not in request.form) and ("no_bad_habits" not in request.form)
     entry.junk_food = "no_junk_food" not in request.form
-    entry.social_media = "no_social_media" not in request.form
+    entry.social_media = ("less_social_media" not in request.form) and ("no_social_media" not in request.form)
+    entry.no_game = "no_game" not in request.form
 
+    # Side panel time tracking
     entry.study_hours = float(request.form.get("study_hours") or 0)
     entry.gym_mins = int(request.form.get("gym_mins") or 0)
     entry.running_mins = int(request.form.get("running_mins") or 0)
     entry.sleep_hours = float(request.form.get("sleep_hours") or 0)
     entry.social_media_mins = int(request.form.get("social_media_mins") or 0)
 
+    # Reflections
     entry.thoughts = (request.form.get("thoughts") or "").strip()
     entry.regret = (request.form.get("regret") or "").strip()
 
