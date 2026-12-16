@@ -125,26 +125,22 @@
 </div>
 
 <div class="quick-grid">
-    <!-- Top Left: Task -->
     <a href="{{ url_for('habits.daily_tracker') }}" class="quick-tile">
         <span class="green-fill" style="width: {{ task_percent }}%;"></span>
         <span class="qt-title">Task</span>
         <span class="qt-pct">{{ task_percent }}%</span>
     </a>
 
-    <!-- Top Right: Gym -->
     <a href="{{ url_for('gym.index', day=next_gym_day) }}" class="quick-tile">
         <span id="home-gym-fill" class="green-fill" style="width: {{ gym_percent }}%;"></span>
         <span class="qt-title">Gym</span>
         <span id="home-gym-pct" class="qt-pct">{{ gym_percent }}%</span>
     </a>
 
-    <!-- Bottom Left: Timer -->
     <a href="{{ url_for('study.home') }}" class="quick-tile">
         <span class="qt-title">Timer</span>
     </a>
 
-    <!-- Bottom Right: Subject -->
     <a href="{{ url_for('subject.subjects') }}" class="quick-tile">
         <span class="qt-title">Subject</span>
     </a>
@@ -185,7 +181,6 @@
         setInterval(showNextLine, 60000);
     })();
 
-    // Sync real Gym exercise percentage from Gym tab
     (function () {
         const todayStr = "{{ today.strftime('%Y-%m-%d') }}";
         const savedDate = localStorage.getItem("ur_gym_pct_date");
@@ -193,7 +188,7 @@
         const serverPct = {{ gym_percent }};
 
         let finalPct = serverPct;
-        if (savedDate === todayStr && savedGymPct !== null) {
+        if (serverPct === 0 && savedDate === todayStr && savedGymPct !== null) {
             finalPct = Math.max(0, Math.min(100, parseInt(savedGymPct, 10) || 0));
         }
 
