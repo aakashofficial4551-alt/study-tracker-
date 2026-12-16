@@ -64,6 +64,23 @@ def get_ist_now():
     return datetime.utcnow() + timedelta(hours=5, minutes=30)
 
 
+def _set_if_exists(obj, field_names, value):
+    for name in field_names:
+        if hasattr(obj, name):
+            setattr(obj, name, value)
+            return True
+    return False
+
+
+def _get_first(obj, field_names, default=None):
+    for name in field_names:
+        if hasattr(obj, name):
+            val = getattr(obj, name)
+            if val is not None:
+                return val
+    return default
+
+
 @gym_bp.route("/", methods=["GET", "POST"])
 @login_required
 def index():
@@ -90,25 +107,22 @@ def index():
             log_date = now_ist.date()
 
         try:
-            duration_min = int(request.form.get("duration_min") or 60)
+            duration_val = int(request.form.get("duration_min") or 60)
         except ValueError:
-            duration_min = 60
+            duration_val = 60
 
-        notes = (request.form.get("notes") or "").strip()
+        notes_val = (request.form.get("notes") or "").strip()
+        muscle_val = (request.form.get("muscle_group") or plan["title"]).strip()
 
-        entry = GymLog(
-            user_id=current_user.id,
-            day_number=day,
-            muscle_group=plan["title"],
-            log_date=log_date,
-            duration_min=duration_min,
-            notes=notes,
-        )
-        # Store optional done/total attributes if model has them
-        if hasattr(entry, "done_count"):
-            entry.done_count = done_count
-        if hasattr(entry, "total_count"):
-            entry.total_count = total_ex
+        entry = GymLog()
+        _set_if_exists(entry, ["user_id"], current_user.id)
+        _set_if_exists(entry, ["day_number", "day"], day)
+        _set_if_exists(entry, ["muscle_group", "muscle", "workout_type"], muscle_val)
+        _set_if_exists(entry, ["log_date", "date"], log_date)
+        _set_if_exists(entry, ["duration_min", "duration", "minutes"], duration_val)
+        _set_if_exists(entry, ["notes"], notes_val)
+        _set_if_exists(entry, ["done_count", "completed_count"], done_count)
+        _set_if_exists(entry, ["total_count", "total_exercises"], total_ex)
 
         db.session.add(entry)
         db.session.commit()
@@ -117,13 +131,17 @@ def index():
         flash("Saved.", "success")
         return redirect(url_for("gym.index", day=day))
 
-    history = (
-        GymLog.query
-        .filter_by(user_id=current_user.id)
-        .order_by(GymLog.log_date.desc(), GymLog.id.desc())
-        .limit(20)
-        .all()
-    )
+    history = []
+    try:
+        history = (
+            GymLog.query
+            .filter_by(user_id=current_user.id)
+            .order_by(GymLog.id.desc())
+            .limit(20)
+            .all()
+        )
+    except Exception:
+        history = []
 
     return render_template(
         "gym/index.html",
@@ -138,7 +156,7 @@ def index():
 @login_required
 def delete_log(log_id):
     entry = GymLog.query.get_or_404(log_id)
-    if entry.user_id == current_user.id:
+    if getattr(entry, "user_id", None) == current_user.id:
         db.session.delete(entry)
         db.session.commit()
         flash("Deleted.", "info")
