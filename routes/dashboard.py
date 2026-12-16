@@ -50,6 +50,14 @@ def compute_today_score(log):
     return round((sum(1 for c in checks if c) / len(checks)) * 100)
 
 
+def _extract_date(obj):
+    for field in ("workout_date", "date", "log_date", "created_at"):
+        val = getattr(obj, field, None)
+        if val is not None:
+            return val.date() if hasattr(val, "date") else val
+    return None
+
+
 @dashboard_bp.route("/")
 @login_required
 def dashboard():
@@ -57,55 +65,77 @@ def dashboard():
     today = now_ist.date()
     today_str = today.strftime("%Y-%m-%d")
 
-    today_log = DailyProgress.query.filter_by(user_id=current_user.id, date=today).first()
+    today_log = None
+    try:
+        today_log = DailyProgress.query.filter_by(user_id=current_user.id, date=today).first()
+    except Exception:
+        today_log = None
+
     today_score = compute_today_score(today_log)
 
     study_secs = 0
     try:
         for s in StudySession.query.filter_by(user_id=current_user.id).all():
-            s_date = getattr(s, "date", None) or (
-                s.created_at.date() if getattr(s, "created_at", None) else None
-            )
-            if s_date == today:
+            if _extract_date(s) == today:
                 dur = getattr(s, "duration", None)
                 if dur is None:
-                    dur = getattr(s, "seconds", None) or ((getattr(s, "minutes", 0) or 0) * 60)
+                    dur = getattr(s, "seconds", None)
+                if dur is None:
+                    dur = (getattr(s, "minutes", 0) or 0) * 60
                 study_secs += int(dur or 0)
     except Exception:
-        pass
+        study_secs = 0
 
     study_time_str = format_duration(study_secs)
     running_time_str = format_duration(0)
 
-    last_gym = (
-        GymLog.query
-        .filter_by(user_id=current_user.id)
-        .order_by(GymLog.workout_date.desc(), GymLog.id.desc())
-        .first()
-    )
+    user_gym_logs = []
+    try:
+        user_gym_logs = (
+            GymLog.query
+            .filter_by(user_id=current_user.id)
+            .order_by(GymLog.id.desc())
+            .all()
+        )
+    except Exception:
+        user_gym_logs = []
 
+    last_gym = user_gym_logs[0] if user_gym_logs else None
     next_gym_day = 1
-    if last_gym and last_gym.day_number in GYM_PLAN_TITLES:
-        if last_gym.workout_date == today:
-            next_gym_day = last_gym.day_number
-        else:
-            next_gym_day = (last_gym.day_number % 4) + 1
+    if last_gym:
+        raw_day = getattr(last_gym, "day_number", None)
+        if raw_day is None:
+            raw_day = getattr(last_gym, "day", None)
+        if isinstance(raw_day, int) and raw_day in GYM_PLAN_TITLES:
+            if _extract_date(last_gym) == today:
+                next_gym_day = raw_day
+            else:
+                next_gym_day = (raw_day % 4) + 1
 
     next_gym_title = GYM_PLAN_TITLES.get(next_gym_day, "Chest & Triceps")
 
     gym_pct = 0
-    today_gym = (
-        GymLog.query
-        .filter_by(user_id=current_user.id, workout_date=today)
-        .order_by(GymLog.id.desc())
-        .first()
-    )
-    if today_gym and (today_gym.total_count or 0) > 0:
-        gym_pct = round(((today_gym.completed_count or 0) / today_gym.total_count) * 100)
-    else:
-        gym_pct_map = session.get("gym_pct_by_date") or {}
-        if today_str in gym_pct_map:
-            gym_pct = int(gym_pct_map[today_str] or 0)
+    today_gym = None
+    for g in user_gym_logs:
+        if _extract_date(g) == today:
+            today_gym = g
+            break
+
+    if today_gym:
+        done_c = getattr(today_gym, "completed_count", None)
+        if done_c is None:
+            done_c = getattr(today_gym, "done_count", None)
+        total_c = getattr(today_gym, "total_count", None)
+        if done_c is not None and (total_c or 0) > 0:
+            gym_pct = round((int(done_c or 0) / int(total_c)) * 100)
+
+    if gym_pct == 0:
+        try:
+            gym_pct_map = session.get("gym_pct_by_date") or {}
+            if today_str in gym_pct_map:
+                gym_pct = int(gym_pct_map[today_str] or 0)
+        except Exception:
+            pass
 
     return render_template(
         "dashboard/dashboard.html",
