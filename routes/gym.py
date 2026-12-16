@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from flask_login import login_required, current_user
+from sqlalchemy import inspect, text
 
 from extensions import db
 from models.gym import GymLog
@@ -32,7 +33,6 @@ GYM_DAYS = {
             "Concentration Curls",
         ],
     },
-    # Swapped: previously Day 4 -> now Day 3
     3: {
         "title": "Legs & Squats",
         "exercises": [
@@ -44,7 +44,6 @@ GYM_DAYS = {
             "Calf Raises",
         ],
     },
-    # Swapped: previously Day 3 -> now Day 4
     4: {
         "title": "Shoulders & Abs",
         "exercises": [
@@ -64,27 +63,42 @@ def get_ist_now():
     return datetime.utcnow() + timedelta(hours=5, minutes=30)
 
 
+def ensure_gym_columns():
+    try:
+        inspector = inspect(db.engine)
+        if "gym_logs" not in inspector.get_table_names():
+            return
+        cols = {c["name"] for c in inspector.get_columns("gym_logs")}
+        changed = False
+        if "done_count" not in cols:
+            db.session.execute(text("ALTER TABLE gym_logs ADD COLUMN done_count INTEGER DEFAULT 0"))
+            changed = True
+        if "total_count" not in cols:
+            db.session.execute(text("ALTER TABLE gym_logs ADD COLUMN total_count INTEGER DEFAULT 0"))
+            changed = True
+        if changed:
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+
 def _set_if_exists(obj, field_names, value):
     for name in field_names:
         if hasattr(obj, name):
-            setattr(obj, name, value)
-            return True
+            try:
+                setattr(obj, name, value)
+                return True
+            except Exception:
+                pass
     return False
-
-
-def _get_first(obj, field_names, default=None):
-    for name in field_names:
-        if hasattr(obj, name):
-            val = getattr(obj, name)
-            if val is not None:
-                return val
-    return default
 
 
 @gym_bp.route("/", methods=["GET", "POST"])
 @login_required
 def index():
+    ensure_gym_columns()
     now_ist = get_ist_now()
+
     try:
         day = int(request.values.get("day") or 1)
     except ValueError:
@@ -127,8 +141,13 @@ def index():
         db.session.add(entry)
         db.session.commit()
 
+        today_key = now_ist.strftime("%Y-%m-%d")
+        gym_pct_map = session.get("gym_pct_by_date") or {}
+        gym_pct_map[today_key] = pct
+        session["gym_pct_by_date"] = gym_pct_map
         session["last_gym_pct"] = pct
-        flash("Saved.", "success")
+
+        flash(f"Saved ({pct}%).", "success")
         return redirect(url_for("gym.index", day=day))
 
     history = []
