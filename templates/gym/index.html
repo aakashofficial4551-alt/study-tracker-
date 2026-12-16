@@ -9,16 +9,9 @@
     4: {"title": "Shoulders & Abs", "exercises": ["Overhead Press", "Lateral Raises", "Front Raises", "Rear Delt Flys", "Shrugs", "Planks", "Crunches"]}
 }) %}
 
-{# Swap Day 3 and Day 4 cleanly #}
-{% set d3 = raw_days.get(4, raw_days.get("4", {"title": "Day 3", "exercises": []})) %}
-{% set d4 = raw_days.get(3, raw_days.get("3", {"title": "Day 4", "exercises": []})) %}
-{% set d1 = raw_days.get(1, raw_days.get("1", {"title": "Day 1", "exercises": []})) %}
-{% set d2 = raw_days.get(2, raw_days.get("2", {"title": "Day 2", "exercises": []})) %}
-
-{% set day_map = {1: d1, 2: d2, 3: d3, 4: d4} %}
 {% set active_day = (day | default(1)) | int %}
 {% if active_day not in [1, 2, 3, 4] %}{% set active_day = 1 %}{% endif %}
-{% set current_plan = day_map[active_day] %}
+{% set current_plan = raw_days.get(active_day, {"title": "Workout", "exercises": []}) %}
 {% set ex_list = current_plan.exercises | default([]) %}
 {% set total_ex = ex_list | length %}
 
@@ -119,7 +112,7 @@
             </div>
 
             {% for ex in ex_list %}
-            <label class="ex-row" onclick="setTimeout(recalcGym, 0)">
+            <label class="ex-row">
                 <input type="checkbox" class="gym-ex-cb" name="completed_exercises" value="{{ ex }}" onchange="recalcGym()">
                 <span>{{ ex }}</span>
             </label>
@@ -128,7 +121,7 @@
 
         <div class="card">
             <label>Date</label>
-            <input type="date" name="log_date" value="{{ today_str if today_str is defined else '2026-12-12' }}" required>
+            <input type="date" id="gym-log-date" name="log_date" value="{{ today_str if today_str is defined else '2026-12-16' }}" required>
 
             <label>Duration (min)</label>
             <input type="number" name="duration_min" min="0" value="60">
@@ -157,11 +150,16 @@
             </thead>
             <tbody>
                 {% for row in history | default([]) %}
+                {% set r_date = row.log_date if row.log_date is defined and row.log_date else (row.date if row.date is defined else none) %}
+                {% set r_muscle = row.muscle_group if row.muscle_group is defined and row.muscle_group else (row.muscle if row.muscle is defined else '-') %}
+                {% set r_done = row.done_count if row.done_count is defined and row.done_count is not none else 0 %}
+                {% set r_total = row.total_count if row.total_count is defined and row.total_count else total_ex %}
+                {% set r_dur = row.duration_min if row.duration_min is defined and row.duration_min is not none else (row.duration if row.duration is defined and row.duration is not none else 60) %}
                 <tr>
-                    <td>{{ row.log_date.strftime('%d %b') if row.log_date else '' }}</td>
-                    <td>{{ row.muscle_group }}</td>
-                    <td>{{ row.done_count | default(0) }}/{{ row.total_count | default(total_ex) }}</td>
-                    <td>{{ row.duration_min | default(60) }} min</td>
+                    <td>{{ r_date.strftime('%d %b') if r_date and r_date.strftime is defined else (r_date or '') }}</td>
+                    <td>{{ r_muscle }}</td>
+                    <td>{{ r_done }}/{{ r_total }}</td>
+                    <td>{{ r_dur }} min</td>
                     <td>{{ row.notes or '-' }}</td>
                     <td>
                         {% if row.id is defined %}
@@ -204,9 +202,10 @@
         if (doneInput) doneInput.value = String(done);
         if (totalInput) totalInput.value = String(total);
 
-        // Save actual exercise completion percentage for Home card
+        const dateEl = document.getElementById("gym-log-date");
+        const logDateStr = (dateEl && dateEl.value) ? dateEl.value : new Date().toISOString().slice(0, 10);
         localStorage.setItem("ur_gym_pct", String(pct));
-        localStorage.setItem(`ur_gym_day_${ACTIVE_DAY}_pct`, String(pct));
+        localStorage.setItem("ur_gym_pct_date", logDateStr);
     }
 
     document.getElementById("gym-log-form").addEventListener("submit", function () {
