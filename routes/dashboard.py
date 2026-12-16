@@ -15,25 +15,6 @@ GYM_PLAN_TITLES = {
     4: "Shoulders & Abs",
 }
 
-POSITIVE_HABIT_FIELDS = [
-    "study",
-    "gym",
-    "running",
-    "diet",
-    "sleep",
-    "bath",
-    "meditation",
-    "learn_new",
-    "insta_upload",
-    "better_than_yesterday",
-]
-
-NEGATIVE_HABIT_FIELDS = [
-    "bad_habit",
-    "junk_food",
-    "social_media",
-]
-
 
 def get_ist_now():
     return datetime.utcnow() + timedelta(hours=5, minutes=30)
@@ -48,37 +29,8 @@ def format_duration(total_seconds):
     return f"{mins} mins"
 
 
-def compute_today_score(log):
-    if not log:
-        return 0
-    total = len(POSITIVE_HABIT_FIELDS) + len(NEGATIVE_HABIT_FIELDS)
-    done = 0
-    matched_any = False
-
-    for field in POSITIVE_HABIT_FIELDS:
-        if hasattr(log, field):
-            matched_any = True
-            if bool(getattr(log, field)):
-                done += 1
-
-    for field in NEGATIVE_HABIT_FIELDS:
-        if hasattr(log, field):
-            matched_any = True
-            if not bool(getattr(log, field)):
-                done += 1
-
-    if matched_any and total > 0:
-        return round((done / total) * 100)
-
-    for score_field in ("score", "completion_pct", "percentage"):
-        if hasattr(log, score_field) and getattr(log, score_field) is not None:
-            return int(round(float(getattr(log, score_field) or 0)))
-
-    return 0
-
-
 def _extract_date(obj):
-    for field in ("workout_date", "date", "log_date", "created_at"):
+    for field in ("log_date", "workout_date", "date", "created_at"):
         val = getattr(obj, field, None)
         if val is not None:
             return val.date() if hasattr(val, "date") else val
@@ -93,12 +45,20 @@ def dashboard():
     today_str = today.strftime("%Y-%m-%d")
 
     today_log = None
+    today_score = 0
     try:
-        today_log = DailyProgress.query.filter_by(user_id=current_user.id, date=today).first()
+        today_log = DailyProgress.query.filter_by(
+            user_id=current_user.id,
+            log_date=today
+        ).first()
+        if today_log is not None:
+            if getattr(today_log, "score", None) is None and hasattr(today_log, "calculate_score"):
+                today_log.calculate_score()
+            today_score = int(round(float(getattr(today_log, "score", 0) or 0)))
     except Exception:
         today_log = None
+        today_score = 0
 
-    today_score = compute_today_score(today_log)
     if today_score == 0:
         try:
             task_pct_map = session.get("task_pct_by_date") or {}
