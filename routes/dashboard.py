@@ -15,6 +15,25 @@ GYM_PLAN_TITLES = {
     4: "Shoulders & Abs",
 }
 
+POSITIVE_HABIT_FIELDS = [
+    "study",
+    "gym",
+    "running",
+    "diet",
+    "sleep",
+    "bath",
+    "meditation",
+    "learn_new",
+    "insta_upload",
+    "better_than_yesterday",
+]
+
+NEGATIVE_HABIT_FIELDS = [
+    "bad_habit",
+    "junk_food",
+    "social_media",
+]
+
 
 def get_ist_now():
     return datetime.utcnow() + timedelta(hours=5, minutes=30)
@@ -32,22 +51,30 @@ def format_duration(total_seconds):
 def compute_today_score(log):
     if not log:
         return 0
-    checks = [
-        bool(getattr(log, "study", False)),
-        bool(getattr(log, "gym", False)),
-        bool(getattr(log, "running", False)),
-        bool(getattr(log, "diet", False)),
-        bool(getattr(log, "sleep", False)),
-        bool(getattr(log, "bath", False)),
-        not bool(getattr(log, "bad_habit", True)),
-        not bool(getattr(log, "junk_food", True)),
-        not bool(getattr(log, "social_media", True)),
-        bool(getattr(log, "meditation", False)),
-        bool(getattr(log, "learn_new", False)),
-        bool(getattr(log, "insta_upload", False)),
-        bool(getattr(log, "better_than_yesterday", False)),
-    ]
-    return round((sum(1 for c in checks if c) / len(checks)) * 100)
+    total = len(POSITIVE_HABIT_FIELDS) + len(NEGATIVE_HABIT_FIELDS)
+    done = 0
+    matched_any = False
+
+    for field in POSITIVE_HABIT_FIELDS:
+        if hasattr(log, field):
+            matched_any = True
+            if bool(getattr(log, field)):
+                done += 1
+
+    for field in NEGATIVE_HABIT_FIELDS:
+        if hasattr(log, field):
+            matched_any = True
+            if not bool(getattr(log, field)):
+                done += 1
+
+    if matched_any and total > 0:
+        return round((done / total) * 100)
+
+    for score_field in ("score", "completion_pct", "percentage"):
+        if hasattr(log, score_field) and getattr(log, score_field) is not None:
+            return int(round(float(getattr(log, score_field) or 0)))
+
+    return 0
 
 
 def _extract_date(obj):
@@ -72,6 +99,13 @@ def dashboard():
         today_log = None
 
     today_score = compute_today_score(today_log)
+    if today_score == 0:
+        try:
+            task_pct_map = session.get("task_pct_by_date") or {}
+            if today_str in task_pct_map:
+                today_score = int(task_pct_map[today_str] or 0)
+        except Exception:
+            pass
 
     study_secs = 0
     try:
