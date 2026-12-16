@@ -63,8 +63,8 @@ def get_record_date(obj):
 def dashboard():
     now_ist = get_ist_now()
     today = now_ist.date()
+    today_str = today.strftime("%Y-%m-%d")
 
-    # 1. Today's Tasks Score
     today_log = None
     try:
         today_log = DailyProgress.query.filter_by(user_id=current_user.id, date=today).first()
@@ -72,11 +72,9 @@ def dashboard():
         pass
     today_score = compute_today_score(today_log)
 
-    # 2. Study Timer
     study_secs = 0
     try:
-        sessions = StudySession.query.filter_by(user_id=current_user.id).all()
-        for s in sessions:
+        for s in StudySession.query.filter_by(user_id=current_user.id).all():
             if get_record_date(s) == today:
                 dur = getattr(s, "duration", None)
                 if dur is None:
@@ -85,11 +83,8 @@ def dashboard():
     except Exception:
         pass
     study_time_str = format_duration(study_secs)
-
-    # 3. Running
     running_time_str = format_duration(0)
 
-    # 4. Gym Day & Exercise Percentage (Safe for any GymLog schema)
     last_gym = None
     try:
         logs = GymLog.query.filter_by(user_id=current_user.id).order_by(GymLog.id.desc()).all()
@@ -112,14 +107,12 @@ def dashboard():
     next_gym_title = GYM_PLAN_TITLES.get(next_gym_day, "Chest & Triceps")
 
     gym_pct = 0
-    if last_gym and get_record_date(last_gym) == today:
+    gym_pct_map = session.get("gym_pct_by_date") or {}
+    if today_str in gym_pct_map:
+        gym_pct = int(gym_pct_map[today_str] or 0)
+    elif last_gym and get_record_date(last_gym) == today:
         done_c = getattr(last_gym, "done_count", None)
-        if done_c is None:
-            done_c = getattr(last_gym, "completed_count", None)
         total_c = getattr(last_gym, "total_count", None)
-        if total_c is None:
-            total_c = getattr(last_gym, "total_exercises", None)
-
         if done_c is not None and total_c:
             gym_pct = round((done_c / total_c) * 100)
         elif session.get("last_gym_pct") is not None:
