@@ -5,120 +5,201 @@ from flask_login import login_required, current_user
 from extensions import db
 from models.habits import DailyProgress
 
-habits_bp = Blueprint("habits", __name__, url_prefix="/habits")
-
-POSITIVE_HABIT_FIELDS = [
-    "study",
-    "gym",
-    "running",
-    "diet",
-    "sleep",
-    "bath",
-    "meditation",
-    "learn_new",
-    "insta_upload",
-    "better_than_yesterday",
-]
-
-NEGATIVE_HABIT_FIELDS = [
-    "bad_habit",
-    "junk_food",
-    "social_media",
-]
+habits_bp = Blueprint(
+    "habits",
+    __name__,
+    url_prefix="/daily"
+)
 
 
-def get_ist_now():
-    return datetime.utcnow() + timedelta(hours=5, minutes=30)
+def get_ist_today():
+    return (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
 
 
-def calculate_task_percentage(log_obj):
-    if not log_obj:
+def calculate_streak(user_id, today_date):
+    logs = (
+        DailyProgress.query
+        .filter_by(user_id=user_id)
+        .order_by(DailyProgress.log_date.desc())
+        .all()
+    )
+    if not logs:
         return 0
-    total = len(POSITIVE_HABIT_FIELDS) + len(NEGATIVE_HABIT_FIELDS)
-    done = 0
 
-    for field in POSITIVE_HABIT_FIELDS:
-        if hasattr(log_obj, field) and bool(getattr(log_obj, field)):
-            done += 1
+    log_dates = {log.log_date for log in logs}
+    streak = 0
+    check_date = today_date if today_date in log_dates else today_date - timedelta(days=1)
 
-    for field in NEGATIVE_HABIT_FIELDS:
-        if hasattr(log_obj, field) and not bool(getattr(log_obj, field)):
-            done += 1
+    while check_date in log_dates:
+        streak += 1
+        check_date -= timedelta(days=1)
 
-    return round((done / total) * 100) if total > 0 else 0
+    return streak
 
 
-@habits_bp.route("/", methods=["GET", "POST"])
+def build_period_stats(all_logs, today_date, days_count):
+    start_date = today_date - timedelta(days=days_count - 1)
+    period_logs = [l for l in all_logs if l.log_date and start_date <= l.log_date <= today_date]
+    logged_days = len(period_logs)
+
+    if logged_days == 0:
+        return {
+            "days_window": days_count,
+            "logged_days": 0,
+            "avg_score": 0,
+            "study_days": 0,
+            "gym_days": 0,
+            "running_days": 0,
+            "diet_days": 0,
+            "sleep_days": 0,
+            "bath_days": 0,
+            "learn_new_days": 0,
+            "meditation_days": 0,
+            "insta_days": 0,
+            "better_days": 0,
+            "clean_bad_habit": 0,
+            "clean_junk_food": 0,
+            "clean_social_media": 0,
+            "total_study_hrs": 0.0,
+            "total_gym_mins": 0,
+            "total_run_mins": 0,
+            "avg_sleep_hrs": 0.0,
+            "total_sm_mins": 0,
+        }
+
+    return {
+        "days_window": days_count,
+        "logged_days": logged_days,
+        "avg_score": round(sum(l.score or 0 for l in period_logs) / logged_days),
+        "study_days": sum(1 for l in period_logs if l.study),
+        "gym_days": sum(1 for l in period_logs if l.gym),
+        "running_days": sum(1 for l in period_logs if l.running),
+        "diet_days": sum(1 for l in period_logs if l.diet),
+        "sleep_days": sum(1 for l in period_logs if l.sleep),
+        "bath_days": sum(1 for l in period_logs if l.bath),
+        "learn_new_days": sum(1 for l in period_logs if l.learn_new),
+        "meditation_days": sum(1 for l in period_logs if l.meditation),
+        "insta_days": sum(1 for l in period_logs if l.insta_upload),
+        "better_days": sum(1 for l in period_logs if l.better_than_yesterday),
+        "clean_bad_habit": sum(1 for l in period_logs if not l.bad_habit),
+        "clean_junk_food": sum(1 for l in period_logs if not l.junk_food),
+        "clean_social_media": sum(1 for l in period_logs if not l.social_media),
+        "total_study_hrs": round(sum(l.study_hours or 0 for l in period_logs), 1),
+        "total_gym_mins": sum(l.gym_mins or 0 for l in period_logs),
+        "total_run_mins": sum(l.running_mins or 0 for l in period_logs),
+        "avg_sleep_hrs": round(sum(l.sleep_hours or 0 for l in period_logs) / logged_days, 1),
+        "total_sm_mins": sum(l.social_media_mins or 0 for l in period_logs),
+    }
+
+
+@habits_bp.route("/")
 @login_required
 def daily_tracker():
-    now_ist = get_ist_now()
-    today = now_ist.date()
-    today_key = today.strftime("%Y-%m-%d")
+    today = get_ist_today()
+    date_str = request.args.get("date")
 
-    log = None
     try:
-        log = DailyProgress.query.filter_by(user_id=current_user.id, date=today).first()
-    except Exception:
-        log = None
+        selected_date = (
+            datetime.strptime(date_str, "%Y-%m-%d").date()
+            if date_str
+            else today
+        )
+    except ValueError:
+        selected_date = today
 
-    if request.method == "POST":
-        if not log:
-            log = DailyProgress(user_id=current_user.id, date=today)
-            db.session.add(log)
+    entry = DailyProgress.query.filter_by(
+        user_id=current_user.id,
+        log_date=selected_date
+    ).first()
 
-        form_keys = set(request.form.keys())
+    all_logs = (
+        DailyProgress.query
+        .filter_by(user_id=current_user.id)
+        .order_by(DailyProgress.log_date.desc())
+        .all()
+    )
 
-        for field in POSITIVE_HABIT_FIELDS:
-            if hasattr(log, field):
-                try:
-                    setattr(log, field, field in form_keys)
-                except Exception:
-                    pass
-
-        for field in NEGATIVE_HABIT_FIELDS:
-            if hasattr(log, field):
-                try:
-                    avoid_key = f"avoided_{field}"
-                    if avoid_key in form_keys:
-                        setattr(log, field, False)
-                    elif field in form_keys:
-                        val = str(request.form.get(field) or "").strip().lower()
-                        setattr(log, field, val in ("1", "true", "on", "yes"))
-                    else:
-                        setattr(log, field, True)
-                except Exception:
-                    pass
-
-        pct = calculate_task_percentage(log)
-        for score_field in ("score", "completion_pct", "percentage"):
-            if hasattr(log, score_field):
-                try:
-                    setattr(log, score_field, pct)
-                except Exception:
-                    pass
-
-        db.session.commit()
-
-        task_pct_map = dict(session.get("task_pct_by_date") or {})
-        task_pct_map[today_key] = pct
-        session["task_pct_by_date"] = task_pct_map
-        session["today_task_pct"] = pct
-        session.modified = True
-
-        flash(f"Task saved ({pct}%).", "success")
-        return redirect(url_for("habits.daily_tracker"))
-
-    current_pct = calculate_task_percentage(log)
-    if current_pct == 0:
-        task_pct_map = session.get("task_pct_by_date") or {}
-        if today_key in task_pct_map:
-            current_pct = int(task_pct_map[today_key] or 0)
+    week_stats = build_period_stats(all_logs, today, 7)
+    month_stats = build_period_stats(all_logs, today, 30)
+    year_stats = build_period_stats(all_logs, today, 365)
+    streak = calculate_streak(current_user.id, today)
 
     return render_template(
-        "habits/daily_tracker.html",
+        "habits/daily.html",
+        entry=entry,
+        selected_date=selected_date,
         today=today,
-        log=log,
-        today_log=log,
-        task_pct=current_pct,
-        today_score=current_pct,
+        recent_logs=all_logs[:30],
+        week_stats=week_stats,
+        month_stats=month_stats,
+        year_stats=year_stats,
+        streak=streak,
     )
+
+
+@habits_bp.route("/save", methods=["POST"])
+@login_required
+def save_daily():
+    today = get_ist_today()
+    date_str = request.form.get("log_date")
+
+    try:
+        selected_date = (
+            datetime.strptime(date_str, "%Y-%m-%d").date()
+            if date_str
+            else today
+        )
+    except ValueError:
+        selected_date = today
+
+    entry = DailyProgress.query.filter_by(
+        user_id=current_user.id,
+        log_date=selected_date
+    ).first()
+
+    if not entry:
+        entry = DailyProgress(
+            user_id=current_user.id,
+            log_date=selected_date
+        )
+        db.session.add(entry)
+
+    entry.study = "study" in request.form
+    entry.gym = "gym" in request.form
+    entry.running = "running" in request.form
+    entry.diet = "diet" in request.form
+    entry.sleep = "sleep" in request.form
+    entry.bath = "bath" in request.form
+    entry.learn_new = "learn_new" in request.form
+    entry.meditation = "meditation" in request.form
+    entry.insta_upload = "insta_upload" in request.form
+    entry.better_than_yesterday = "better_than_yesterday" in request.form
+
+    entry.bad_habit = "no_bad_habits" not in request.form
+    entry.junk_food = "no_junk_food" not in request.form
+    entry.social_media = "no_social_media" not in request.form
+
+    entry.study_hours = float(request.form.get("study_hours") or 0)
+    entry.gym_mins = int(request.form.get("gym_mins") or 0)
+    entry.running_mins = int(request.form.get("running_mins") or 0)
+    entry.sleep_hours = float(request.form.get("sleep_hours") or 0)
+    entry.social_media_mins = int(request.form.get("social_media_mins") or 0)
+
+    entry.thoughts = (request.form.get("thoughts") or "").strip()
+    entry.regret = (request.form.get("regret") or "").strip()
+
+    entry.calculate_score()
+    db.session.commit()
+
+    score_val = int(round(float(entry.score or 0)))
+    date_key = selected_date.isoformat()
+    task_pct_map = dict(session.get("task_pct_by_date") or {})
+    task_pct_map[date_key] = score_val
+    session["task_pct_by_date"] = task_pct_map
+    session.modified = True
+
+    flash(
+        f"Saved for {selected_date.strftime('%d %b %Y')} • Score: {score_val}%",
+        "success"
+    )
+    return redirect(url_for("habits.daily_tracker", date=selected_date.isoformat()))
