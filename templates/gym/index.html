@@ -100,9 +100,6 @@
 <form id="gym-log-form" method="POST" action="{{ url_for('gym.index', day=active_day) }}">
     <input type="hidden" name="day" value="{{ active_day }}">
     <input type="hidden" name="muscle_group" value="{{ current_plan.title }}">
-    <input type="hidden" id="gym-pct-input" name="gym_pct" value="0">
-    <input type="hidden" id="done-count-input" name="done_count" value="0">
-    <input type="hidden" id="total-count-input" name="total_count" value="{{ total_ex }}">
 
     <div class="gym-grid">
         <div class="card">
@@ -121,7 +118,7 @@
 
         <div class="card">
             <label>Date</label>
-            <input type="date" id="gym-log-date" name="log_date" value="{{ today_str if today_str is defined else '2026-12-16' }}" required>
+            <input type="date" id="gym-log-date" name="log_date" value="{{ today_str }}" required>
 
             <label>Duration (min)</label>
             <input type="number" name="duration_min" min="0" value="60">
@@ -150,23 +147,16 @@
             </thead>
             <tbody>
                 {% for row in history | default([]) %}
-                {% set r_date = row.log_date if row.log_date is defined and row.log_date else (row.date if row.date is defined else none) %}
-                {% set r_muscle = row.muscle_group if row.muscle_group is defined and row.muscle_group else (row.muscle if row.muscle is defined else '-') %}
-                {% set r_done = row.done_count if row.done_count is defined and row.done_count is not none else 0 %}
-                {% set r_total = row.total_count if row.total_count is defined and row.total_count else total_ex %}
-                {% set r_dur = row.duration_min if row.duration_min is defined and row.duration_min is not none else (row.duration if row.duration is defined and row.duration is not none else 60) %}
                 <tr>
-                    <td>{{ r_date.strftime('%d %b') if r_date and r_date.strftime is defined else (r_date or '') }}</td>
-                    <td>{{ r_muscle }}</td>
-                    <td>{{ r_done }}/{{ r_total }}</td>
-                    <td>{{ r_dur }} min</td>
+                    <td>{{ row.workout_date.strftime('%d %b') if row.workout_date else '' }}</td>
+                    <td>{{ row.day_title }}</td>
+                    <td>{{ row.completed_count }}/{{ row.total_count }}</td>
+                    <td>{{ row.duration_mins }} min</td>
                     <td>{{ row.notes or '-' }}</td>
                     <td>
-                        {% if row.id is defined %}
                         <form method="POST" action="{{ url_for('gym.delete_log', log_id=row.id) }}" style="display:inline;">
                             <button type="submit" class="btn btn-danger btn-sm">Delete</button>
                         </form>
-                        {% endif %}
                     </td>
                 </tr>
                 {% else %}
@@ -180,8 +170,6 @@
 </div>
 
 <script>
-    const ACTIVE_DAY = {{ active_day }};
-
     function recalcGym() {
         const boxes = Array.from(document.querySelectorAll(".gym-ex-cb"));
         const total = boxes.length;
@@ -195,15 +183,8 @@
         const ratioEl = document.getElementById("ex-ratio");
         if (ratioEl) ratioEl.textContent = `${done}/${total} (${pct}%)`;
 
-        const pctInput = document.getElementById("gym-pct-input");
-        const doneInput = document.getElementById("done-count-input");
-        const totalInput = document.getElementById("total-count-input");
-        if (pctInput) pctInput.value = String(pct);
-        if (doneInput) doneInput.value = String(done);
-        if (totalInput) totalInput.value = String(total);
-
         const dateEl = document.getElementById("gym-log-date");
-        const logDateStr = (dateEl && dateEl.value) ? dateEl.value : new Date().toISOString().slice(0, 10);
+        const logDateStr = (dateEl && dateEl.value) ? dateEl.value : "{{ today_str }}";
         localStorage.setItem("ur_gym_pct", String(pct));
         localStorage.setItem("ur_gym_pct_date", logDateStr);
     }
