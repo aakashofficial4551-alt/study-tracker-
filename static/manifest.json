@@ -1,33 +1,25 @@
 {
-  "id": "/dashboard/",
   "name": "UR RECORDS",
-  "short_name": "UR RECORDS",
-  "description": "Personal task, gym, timer, and subject tracker.",
+  "short_name": "UR",
+  "description": "Daily task, gym, study timer and subject tracker",
   "start_url": "/dashboard/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#060609",
   "theme_color": "#060609",
-  "categories": ["productivity", "education", "fitness"],
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "/static/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any"
+      "purpose": "any maskable"
     },
     {
-      "src": "/icon-512.png",
+      "src": "/static/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
+      "purpose": "any maskable"
     }
   ]
 }
