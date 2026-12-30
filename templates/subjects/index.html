@@ -2,6 +2,9 @@
 {% block title %}Subject - UR RECORDS{% endblock %}
 
 {% block content %}
+{% set min_date_str = "2027-01-01" %}
+{% set safe_test_date = today_str if today_str and today_str >= min_date_str else min_date_str %}
+
 <style>
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     @media (max-width: 520px) { .two-col { grid-template-columns: 1fr; gap: 0; } }
@@ -178,52 +181,6 @@
     {% endfor %}
 </div>
 
-<!-- ADD TEST -->
-<div class="card">
-    <h3 style="margin-bottom: 12px; color:#ff2e88;">Add Test</h3>
-    <form method="POST" action="{{ url_for('subject.add_test') }}">
-        <div class="two-col">
-            <div>
-                <label>Test Name</label>
-                <input type="text" name="test_name" required>
-            </div>
-            <div>
-                <label>Subject</label>
-                <input list="subject-options" name="subject_name" required>
-                <datalist id="subject-options">
-                    {% for s in subjects %}
-                        <option value="{{ s.name }}">
-                    {% endfor %}
-                </datalist>
-            </div>
-        </div>
-
-        <div class="two-col">
-            <div>
-                <label>Date</label>
-                <input type="date" name="test_date" value="{{ today_str }}" required>
-            </div>
-            <div>
-                <label>Time</label>
-                <input type="time" name="test_time" value="{{ now_time_str }}">
-            </div>
-        </div>
-
-        <div class="two-col">
-            <div>
-                <label>Marks</label>
-                <input type="number" step="0.5" min="0" name="marks_obtained" required>
-            </div>
-            <div>
-                <label>Out of</label>
-                <input type="number" step="0.5" min="1" name="total_marks" value="100" required>
-            </div>
-        </div>
-
-        <button type="submit" class="btn" style="width:100%;">Save</button>
-    </form>
-</div>
-
 <!-- TEST RECORDS -->
 <div class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -259,7 +216,53 @@
     {% endif %}
 </div>
 
-<!-- ADD SUBJECT -->
+<!-- ADD TEST (BELOW) -->
+<div class="card">
+    <h3 style="margin-bottom: 12px; color:#ff2e88;">Add Test</h3>
+    <form method="POST" action="{{ url_for('subject.add_test') }}">
+        <div class="two-col">
+            <div>
+                <label>Test Name</label>
+                <input type="text" name="test_name" required>
+            </div>
+            <div>
+                <label>Subject</label>
+                <input list="subject-options" name="subject_name" required>
+                <datalist id="subject-options">
+                    {% for s in subjects %}
+                        <option value="{{ s.name }}">
+                    {% endfor %}
+                </datalist>
+            </div>
+        </div>
+
+        <div class="two-col">
+            <div>
+                <label>Date</label>
+                <input type="date" name="test_date" min="2027-01-01" value="{{ safe_test_date }}" onchange="if(this.value && this.value < '2027-01-01'){this.value='2027-01-01';}" required>
+            </div>
+            <div>
+                <label>Time</label>
+                <input type="time" name="test_time" value="{{ now_time_str }}">
+            </div>
+        </div>
+
+        <div class="two-col">
+            <div>
+                <label>Marks</label>
+                <input type="number" step="0.5" min="0" name="marks_obtained" required>
+            </div>
+            <div>
+                <label>Out of</label>
+                <input type="number" step="0.5" min="1" name="total_marks" value="100" required>
+            </div>
+        </div>
+
+        <button type="submit" class="btn" style="width:100%;">Save</button>
+    </form>
+</div>
+
+<!-- ADD SUBJECT (BELOW) -->
 <div class="card">
     <h3 style="margin-bottom: 12px;">Add Subject</h3>
     <form method="POST" action="{{ url_for('subject.add_subject') }}">
