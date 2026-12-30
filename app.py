@@ -12,7 +12,7 @@ from extensions import db, bcrypt, login_manager, migrate
 # Import models
 import models
 from models.user import User
-from models.habits import DailyProgress
+from models.habits import DailyProgress, ensure_habit_columns
 from models.gym import GymLog
 from models.mock_test import TestRecord
 from models.topic import SyllabusChapter, seed_cbse_syllabus
@@ -126,28 +126,38 @@ def build_ur_icon_png(size):
 
 
 def ensure_schema_columns():
-    inspector = inspect(db.engine)
-    tables = inspector.get_table_names()
+    try:
+        inspector = inspect(db.engine)
+        tables = set(inspector.get_table_names())
+        dialect = db.engine.dialect.name
+        bool_default = "FALSE" if dialect == "postgresql" else "0"
 
-    if "daily_progress" in tables:
-        cols = {c["name"] for c in inspector.get_columns("daily_progress")}
-        if "learn_new" not in cols:
-            db.session.execute(
-                text("ALTER TABLE daily_progress ADD COLUMN learn_new BOOLEAN DEFAULT 0")
-            )
-        if "meditation" not in cols:
-            db.session.execute(
-                text("ALTER TABLE daily_progress ADD COLUMN meditation BOOLEAN DEFAULT 0")
-            )
+        if "daily_progress" in tables:
+            cols = {c["name"] for c in inspector.get_columns("daily_progress")}
+            for col_name in ("learn_new", "meditation"):
+                if col_name not in cols:
+                    db.session.execute(
+                        text(
+                            f"ALTER TABLE daily_progress "
+                            f"ADD COLUMN {col_name} BOOLEAN DEFAULT {bool_default}"
+                        )
+                    )
 
-    if "rest_messages" in tables:
-        rcols = {c["name"] for c in inspector.get_columns("rest_messages")}
-        if "seen" not in rcols:
-            db.session.execute(
-                text("ALTER TABLE rest_messages ADD COLUMN seen BOOLEAN DEFAULT 0")
-            )
+        if "rest_messages" in tables:
+            rcols = {c["name"] for c in inspector.get_columns("rest_messages")}
+            if "seen" not in rcols:
+                db.session.execute(
+                    text(
+                        f"ALTER TABLE rest_messages "
+                        f"ADD COLUMN seen BOOLEAN DEFAULT {bool_default}"
+                    )
+                )
 
-    db.session.commit()
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    ensure_habit_columns()
 
 
 def create_app():
@@ -156,7 +166,9 @@ def create_app():
     app.config.from_object(Config)
     app.config["DISABLE_AUTH"] = False
     app.config["SECRET_KEY"] = (
-        os.environ.get("SECRET_KEY") or app.config.get("SECRET_KEY") or "ur-records-permanent-key-2026"
+        os.environ.get("SECRET_KEY")
+        or app.config.get("SECRET_KEY")
+        or "ur-records-permanent-key-2026"
     )
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=365)
     app.config["REMEMBER_COOKIE_DURATION"] = timedelta(days=365)
@@ -216,9 +228,12 @@ def create_app():
             login_user(user, remember=True)
 
     with app.app_context():
-        db.create_all()
-        ensure_schema_columns()
-        seed_cbse_syllabus()
+        try:
+            db.create_all()
+            ensure_schema_columns()
+            seed_cbse_syllabus()
+        except Exception:
+            db.session.rollback()
 
     return app
 
