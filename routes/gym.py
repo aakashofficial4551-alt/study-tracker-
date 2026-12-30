@@ -145,8 +145,8 @@ def index():
 @gym_bp.route("/delete/<int:log_id>", methods=["POST"])
 @login_required
 def delete_log(log_id):
-    entry = GymLog.query.get_or_404(log_id)
-    if entry.user_id == current_user.id:
+    entry = GymLog.query.get(log_id)
+    if entry and entry.user_id == current_user.id:
         db.session.delete(entry)
         db.session.commit()
         flash("Deleted.", "info")
