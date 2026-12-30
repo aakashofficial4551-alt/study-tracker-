@@ -118,11 +118,33 @@
         color: #ffffff;
         border-color: transparent;
     }
-    #gym-progress-panel {
+    #gym-notes-panel {
         display: none;
         margin-top: 12px;
     }
-    .notes-bold {
+    .label-notes {
+        font-weight: 800 !important;
+        color: #0ea5e9 !important;
+    }
+    .input-notes {
+        font-weight: 700;
+        border-color: rgba(14, 165, 233, 0.5) !important;
+    }
+    .note-box {
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: var(--bg-black);
+        border: 1px solid var(--border-subtle);
+        margin-bottom: 8px;
+    }
+    .note-meta {
+        font-size: 0.8rem;
+        font-weight: 800;
+        color: var(--text-muted);
+        margin-bottom: 4px;
+    }
+    .note-text {
+        font-size: 0.9rem;
         font-weight: 800;
         color: #0ea5e9;
     }
@@ -179,12 +201,12 @@
                 value="60"
             >
 
-            <label for="gym-notes" class="notes-bold">Notes</label>
+            <label for="gym-notes" class="label-notes">Notes</label>
             <textarea
                 id="gym-notes"
                 name="notes"
                 rows="4"
-                style="font-weight:700;"
+                class="input-notes"
             ></textarea>
 
             <button type="submit" class="btn" style="width:100%;">Save</button>
@@ -208,52 +230,28 @@
 </form>
 
 <div class="card">
-    <button type="button" class="progress-toggle-btn" id="gym-progress-btn" onclick="toggleGymProgress()">
-        <span>Progress &amp; History</span>
-        <span id="gym-progress-arrow">+</span>
+    <button type="button" class="progress-toggle-btn" id="gym-notes-btn" onclick="toggleGymNotes()">
+        <span>Progress (Notes)</span>
+        <span id="gym-notes-arrow">+</span>
     </button>
 
-    <div id="gym-progress-panel">
-        <div style="overflow-x:auto;">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Date</th>
-                        <th>Muscle</th>
-                        <th>Done</th>
-                        <th>Time</th>
-                        <th>Notes</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% set ns = namespace(has_rows=false) %}
-                    {% for log in history or [] %}
-                        {% set log_iso = log.workout_date.isoformat() if log.workout_date else '' %}
-                        {% if log_iso >= min_date_str %}
-                            {% set ns.has_rows = true %}
-                            <tr>
-                                <td>{{ log.workout_date.strftime('%d %b %Y') }}</td>
-                                <td>{{ log.day_title or '-' }}</td>
-                                <td>{{ log.completed_count | default(0) }}/{{ log.total_count | default(0) }}</td>
-                                <td>{{ log.duration_mins | default(0) }} min</td>
-                                <td class="notes-bold">{{ log.notes or '-' }}</td>
-                                <td>
-                                    <form method="POST" action="{{ url_for('gym.delete_log', log_id=log.id) }}" style="margin:0;">
-                                        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                                    </form>
-                                </td>
-                            </tr>
-                        {% endif %}
-                    {% endfor %}
-                    {% if not ns.has_rows %}
-                        <tr>
-                            <td colspan="6" style="color:var(--text-muted);">2027+ ke liye koi gym progress save nahi hai.</td>
-                        </tr>
-                    {% endif %}
-                </tbody>
-            </table>
-        </div>
+    <div id="gym-notes-panel">
+        {% set ns = namespace(has_notes=false) %}
+        {% for log in history or [] %}
+            {% set log_iso = log.workout_date.isoformat() if log.workout_date else '' %}
+            {% if log_iso >= min_date_str and log.notes %}
+                {% set ns.has_notes = true %}
+                <div class="note-box">
+                    <div class="note-meta">
+                        {{ log.workout_date.strftime('%d %b %Y') }} • {{ log.day_title or '' }} • {{ log.completed_count | default(0) }}/{{ log.total_count | default(0) }}
+                    </div>
+                    <div class="note-text">{{ log.notes }}</div>
+                </div>
+            {% endif %}
+        {% endfor %}
+        {% if not ns.has_notes %}
+            <div style="font-size:0.86rem; color:var(--text-muted);">2027+ ke liye koi note save nahi hai.</div>
+        {% endif %}
     </div>
 </div>
 
@@ -283,7 +281,13 @@
         if (list) {
             list.innerHTML = plan.exercises.map(ex => `
                 <label class="ex-item">
-                    <input type="checkbox" name="completed_exercises" value="${ex}" class="gym-ex-check" onchange="updateGymRatio()">
+                    <input
+                        type="checkbox"
+                        name="completed_exercises"
+                        value="${ex}"
+                        class="gym-ex-check"
+                        onchange="updateGymRatio()"
+                    >
                     <span class="ex-name">${ex}</span>
                 </label>
             `).join("");
@@ -291,10 +295,10 @@
         updateGymRatio();
     }
 
-    function toggleGymProgress() {
-        const panel = document.getElementById("gym-progress-panel");
-        const btn = document.getElementById("gym-progress-btn");
-        const arrow = document.getElementById("gym-progress-arrow");
+    function toggleGymNotes() {
+        const panel = document.getElementById("gym-notes-panel");
+        const btn = document.getElementById("gym-notes-btn");
+        const arrow = document.getElementById("gym-notes-arrow");
         if (!panel) return;
 
         const isOpen = panel.style.display === "block";
