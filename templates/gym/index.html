@@ -3,52 +3,11 @@
 
 {% block content %}
 {% set min_date_str = "2027-01-01" %}
-{% set selected_day = active_day | default(1) | int %}
-{% set raw_date = (selected_date.isoformat() if selected_date is defined and selected_date else min_date_str) %}
-{% set gym_date_val = raw_date if raw_date >= min_date_str else min_date_str %}
-
-{% set plans = {
-    1: ("Chest & Triceps", [
-        "Flat Bench Press",
-        "Incline Dumbbell Press",
-        "Chest Flys",
-        "Cable Crossovers",
-        "Tricep Pushdowns",
-        "Overhead Tricep Extension",
-        "Dips"
-    ]),
-    2: ("Back & Biceps", [
-        "Deadlifts",
-        "Pull-Ups / Lat Pulldowns",
-        "Barbell Rows",
-        "Seated Cable Rows",
-        "Barbell Curls",
-        "Hammer Curls",
-        "Face Pulls"
-    ]),
-    3: ("Legs & Squats", [
-        "Barbell Squats",
-        "Romanian Deadlifts",
-        "Leg Press",
-        "Leg Extensions",
-        "Lying Leg Curls",
-        "Standing Calf Raises",
-        "Walking Lunges"
-    ]),
-    4: ("Shoulders & Abs", [
-        "Overhead Press",
-        "Lateral Raises",
-        "Front Raises",
-        "Rear Delt Flys",
-        "Hanging Leg Raises",
-        "Cable Crunches",
-        "Planks"
-    ])
-} %}
-
-{% set cur_plan = plans.get(selected_day, plans[1]) %}
-{% set cur_muscle = cur_plan[0] %}
-{% set cur_exercises = cur_plan[1] %}
+{% set selected_day = day | default(1) | int %}
+{% set cur_plan = gym_days.get(selected_day, gym_days[1]) %}
+{% set cur_muscle = cur_plan.title %}
+{% set cur_exercises = cur_plan.exercises %}
+{% set gym_date_val = today_str if today_str and today_str >= min_date_str else min_date_str %}
 
 <style>
     .gym-tabs {
@@ -183,8 +142,8 @@
     {% endfor %}
 </div>
 
-<form method="POST" action="{{ url_for('gym.save_workout') if 'gym.save_workout' in current_app.view_functions else url_for('gym.index') }}" onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.innerText='Saving...';}">
-    <input type="hidden" name="day_number" id="gym-day-input" value="{{ selected_day }}">
+<form method="POST" action="{{ url_for('gym.index') }}" onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.innerText='Saving...';}">
+    <input type="hidden" name="day" id="gym-day-input" value="{{ selected_day }}">
     <input type="hidden" name="muscle_group" id="gym-muscle-input" value="{{ cur_muscle }}">
 
     <div class="gym-layout">
@@ -199,7 +158,7 @@
                     <label class="ex-item">
                         <input
                             type="checkbox"
-                            name="exercises"
+                            name="completed_exercises"
                             value="{{ ex }}"
                             class="gym-ex-check"
                             onchange="updateGymRatio()"
@@ -216,8 +175,8 @@
                 id="gym-duration"
                 type="number"
                 min="0"
-                name="duration_mins"
-                value="{{ entry.duration_mins if entry is defined and entry and entry.duration_mins is not none else 60 }}"
+                name="duration_min"
+                value="60"
             >
 
             <label for="gym-notes" class="notes-bold">Notes</label>
@@ -226,7 +185,7 @@
                 name="notes"
                 rows="4"
                 style="font-weight:700;"
-            >{{ entry.notes if entry is defined and entry and entry.notes else '' }}</textarea>
+            ></textarea>
 
             <button type="submit" class="btn" style="width:100%;">Save</button>
         </div>
@@ -239,10 +198,11 @@
         </div>
         <input
             type="date"
-            name="workout_date"
+            name="log_date"
+            id="gym-date-input"
             min="2027-01-01"
             value="{{ gym_date_val }}"
-            onchange="onGymDatePick(this)"
+            onchange="if(this.value && this.value < '2027-01-01'){this.value='2027-01-01';}"
         >
     </div>
 </form>
@@ -268,22 +228,20 @@
                 </thead>
                 <tbody>
                     {% set ns = namespace(has_rows=false) %}
-                    {% for log in logs or [] %}
-                        {% set log_iso = log.workout_date.isoformat() if log.workout_date is defined and log.workout_date else (log.log_date.isoformat() if log.log_date is defined and log.log_date else '') %}
-                        {% if not log_iso or log_iso >= min_date_str %}
+                    {% for log in history or [] %}
+                        {% set log_iso = log.workout_date.isoformat() if log.workout_date else '' %}
+                        {% if log_iso >= min_date_str %}
                             {% set ns.has_rows = true %}
                             <tr>
-                                <td>{{ log_iso or '-' }}</td>
-                                <td>{{ log.muscle_group or log.day_title or '-' }}</td>
-                                <td>{{ log.completed_count | default(0) }}/{{ log.total_count | default(7) }}</td>
+                                <td>{{ log.workout_date.strftime('%d %b %Y') }}</td>
+                                <td>{{ log.day_title or '-' }}</td>
+                                <td>{{ log.completed_count | default(0) }}/{{ log.total_count | default(0) }}</td>
                                 <td>{{ log.duration_mins | default(0) }} min</td>
                                 <td class="notes-bold">{{ log.notes or '-' }}</td>
                                 <td>
-                                    {% if 'gym.delete_workout' in current_app.view_functions %}
-                                        <form method="POST" action="{{ url_for('gym.delete_workout', log_id=log.id) }}" style="margin:0;">
-                                            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                                        </form>
-                                    {% endif %}
+                                    <form method="POST" action="{{ url_for('gym.delete_log', log_id=log.id) }}" style="margin:0;">
+                                        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                    </form>
                                 </td>
                             </tr>
                         {% endif %}
@@ -300,24 +258,7 @@
 </div>
 
 <script>
-    const GYM_PLANS = {
-        1: {
-            title: "Chest & Triceps",
-            exercises: ["Flat Bench Press", "Incline Dumbbell Press", "Chest Flys", "Cable Crossovers", "Tricep Pushdowns", "Overhead Tricep Extension", "Dips"]
-        },
-        2: {
-            title: "Back & Biceps",
-            exercises: ["Deadlifts", "Pull-Ups / Lat Pulldowns", "Barbell Rows", "Seated Cable Rows", "Barbell Curls", "Hammer Curls", "Face Pulls"]
-        },
-        3: {
-            title: "Legs & Squats",
-            exercises: ["Barbell Squats", "Romanian Deadlifts", "Leg Press", "Leg Extensions", "Lying Leg Curls", "Standing Calf Raises", "Walking Lunges"]
-        },
-        4: {
-            title: "Shoulders & Abs",
-            exercises: ["Overhead Press", "Lateral Raises", "Front Raises", "Rear Delt Flys", "Hanging Leg Raises", "Cable Crunches", "Planks"]
-        }
-    };
+    const GYM_PLANS = {{ gym_days | tojson }};
 
     function updateGymRatio() {
         const checks = document.querySelectorAll(".gym-ex-check");
@@ -329,7 +270,7 @@
     }
 
     function switchGymDay(dayNum) {
-        const plan = GYM_PLANS[dayNum] || GYM_PLANS[1];
+        const plan = GYM_PLANS[String(dayNum)] || GYM_PLANS[dayNum] || GYM_PLANS["1"] || GYM_PLANS[1];
         document.getElementById("gym-day-input").value = dayNum;
         document.getElementById("gym-muscle-input").value = plan.title;
         document.getElementById("gym-muscle-label").textContent = plan.title;
@@ -342,20 +283,12 @@
         if (list) {
             list.innerHTML = plan.exercises.map(ex => `
                 <label class="ex-item">
-                    <input type="checkbox" name="exercises" value="${ex}" class="gym-ex-check" onchange="updateGymRatio()">
+                    <input type="checkbox" name="completed_exercises" value="${ex}" class="gym-ex-check" onchange="updateGymRatio()">
                     <span class="ex-name">${ex}</span>
                 </label>
             `).join("");
         }
         updateGymRatio();
-    }
-
-    function onGymDatePick(input) {
-        if (!input || !input.value) return;
-        const val = input.value < "2027-01-01" ? "2027-01-01" : input.value;
-        input.value = val;
-        const baseUrl = "{{ url_for('gym.index') }}";
-        window.location.href = `${baseUrl}?date=${encodeURIComponent(val)}`;
     }
 
     function toggleGymProgress() {
