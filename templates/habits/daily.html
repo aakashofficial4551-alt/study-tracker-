@@ -3,6 +3,8 @@
 
 {% block content %}
 {% set cur_score = (entry.score | default(0)) | round(0) | int if entry is defined and entry else 0 %}
+{% set min_date_str = "2027-01-01" %}
+{% set display_date = selected_date.isoformat() if selected_date and selected_date.isoformat() >= min_date_str else min_date_str %}
 
 <style>
     .task-header {
@@ -13,18 +15,14 @@
         gap: 10px;
         margin-bottom: 14px;
     }
-    .badge-pill {
+    .badge-score {
         padding: 6px 12px;
         border-radius: 999px;
         font-size: 0.82rem;
         font-weight: 800;
         background: var(--bg-card);
-        border: 1px solid var(--border-subtle);
-        color: var(--text-main);
-    }
-    .badge-score {
         color: #16c784;
-        border-color: rgba(22, 199, 132, 0.35);
+        border: 1px solid rgba(22, 199, 132, 0.35);
     }
     .habit-grid {
         display: grid;
@@ -72,6 +70,34 @@
             grid-template-columns: repeat(5, 1fr);
         }
     }
+    .label-thought {
+        color: #0ea5e9 !important;
+        font-weight: 800 !important;
+    }
+    .label-regret {
+        color: #ff2442 !important;
+        font-weight: 800 !important;
+    }
+    .input-thought {
+        border-color: rgba(14, 165, 233, 0.5) !important;
+        font-weight: 700;
+    }
+    .input-regret {
+        border-color: rgba(255, 36, 66, 0.5) !important;
+        font-weight: 700;
+    }
+    .calendar-bottom-box {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+    .calendar-bottom-box input[type="date"] {
+        max-width: 210px;
+        margin: 0;
+        font-weight: 700;
+    }
     .stats-tabs {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -103,9 +129,6 @@
         border-bottom: 1px solid var(--border-subtle);
         font-size: 0.88rem;
     }
-    .stat-line:last-child {
-        border-bottom: none;
-    }
     .stat-line span:first-child {
         color: var(--text-muted);
         font-weight: 600;
@@ -114,26 +137,50 @@
         font-weight: 800;
         color: var(--text-main);
     }
+    .notes-history-title {
+        margin-top: 14px;
+        margin-bottom: 8px;
+        font-size: 0.92rem;
+        font-weight: 800;
+        color: var(--text-main);
+    }
+    .note-entry {
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: var(--bg-black);
+        border: 1px solid var(--border-subtle);
+        margin-bottom: 8px;
+        font-size: 0.86rem;
+    }
+    .note-date {
+        font-weight: 800;
+        color: var(--text-main);
+        margin-bottom: 4px;
+    }
+    .note-thought-text {
+        color: #0ea5e9;
+        font-weight: 800;
+        margin-bottom: 3px;
+    }
+    .note-regret-text {
+        color: #ff2442;
+        font-weight: 800;
+    }
 </style>
 
 <div class="task-header">
     <div>
         <h1>Daily Task</h1>
         <div style="font-size:0.84rem; color:var(--text-muted);">
-            {{ selected_date.strftime('%A, %d %b %Y') }}
+            {{ display_date }}
         </div>
     </div>
-    <span class="badge-pill badge-score">Score: {{ cur_score }}%</span>
+    <span class="badge-score">Score: {{ cur_score }}%</span>
 </div>
 
 <form method="POST" action="{{ url_for('habits.save_daily') }}" onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.innerText='Saving...';}">
     <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-            <h3>Today's Checklist</h3>
-            <div style="min-width:170px;">
-                <input type="date" name="log_date" value="{{ selected_date.isoformat() }}" onchange="window.location.href='{{ url_for('habits.daily_tracker') }}?date=' + this.value" style="margin:0;">
-            </div>
-        </div>
+        <h3 style="margin-bottom:12px;">Today's Checklist</h3>
 
         <div class="habit-grid">
             <label class="tick-card">
@@ -273,13 +320,27 @@
             </div>
         </div>
 
-        <label>Thoughts</label>
-        <textarea name="thoughts" rows="2">{{ entry.thoughts if entry and entry.thoughts else '' }}</textarea>
+        <label class="label-thought">Thoughts</label>
+        <textarea name="thoughts" rows="2" class="input-thought">{{ entry.thoughts if entry and entry.thoughts else '' }}</textarea>
 
-        <label>Regret</label>
-        <textarea name="regret" rows="2">{{ entry.regret if entry and entry.regret else '' }}</textarea>
+        <label class="label-regret">Regret</label>
+        <textarea name="regret" rows="2" class="input-regret">{{ entry.regret if entry and entry.regret else '' }}</textarea>
 
         <button type="submit" class="btn" style="width:100%;">Save Task</button>
+    </div>
+
+    <div class="card calendar-bottom-box">
+        <div>
+            <h3 style="margin-bottom:2px;">Calendar (2027+)</h3>
+            <div style="font-size:0.8rem; color:var(--text-muted);">1 Jan 2027 se aage ki date select karo</div>
+        </div>
+        <input
+            type="date"
+            name="log_date"
+            min="2027-01-01"
+            value="{{ display_date }}"
+            onchange="onCalendarPick(this)"
+        >
     </div>
 </form>
 
@@ -290,7 +351,9 @@
         <button type="button" class="period-tab" onclick="toggleStats('year', this)">365 Days</button>
     </div>
 
+    {% set days_map = {'week': 7, 'month': 30, 'year': 365} %}
     {% for key, st in [('week', week_stats), ('month', month_stats), ('year', year_stats)] %}
+    {% set win_days = days_map[key] %}
     <div id="stats-{{ key }}" class="stats-panel">
         <div class="stat-line"><span>Average Score</span><span>{{ st.avg_score }}%</span></div>
         <div class="stat-line"><span>Logged Days</span><span>{{ st.logged_days }}</span></div>
@@ -305,11 +368,40 @@
         <div class="stat-line"><span>HAIR CARE Days</span><span>{{ st.hair_care_days }}</span></div>
         <div class="stat-line"><span>HOME WORKOUT Days</span><span>{{ st.home_workout_days }}</span></div>
         <div class="stat-line"><span>5 LITRE WATER Days</span><span>{{ st.water_5l_days }}</span></div>
+
+        <div class="notes-history-title">Thoughts &amp; Regret Log ({{ key|upper }})</div>
+        {% set ns = namespace(found=false) %}
+        {% for log in recent_logs or [] %}
+            {% if log.log_date and log.log_date.isoformat() >= min_date_str %}
+                {% if (today - log.log_date).days < win_days and (log.thoughts or log.regret) %}
+                    {% set ns.found = true %}
+                    <div class="note-entry">
+                        <div class="note-date">{{ log.log_date.strftime('%d %b %Y') }}</div>
+                        {% if log.thoughts %}
+                            <div class="note-thought-text">Thought: {{ log.thoughts }}</div>
+                        {% endif %}
+                        {% if log.regret %}
+                            <div class="note-regret-text">Regret: {{ log.regret }}</div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            {% endif %}
+        {% endfor %}
+        {% if not ns.found %}
+            <div style="font-size:0.84rem; color:var(--text-muted);">Is period mein koi 2027+ thought/regret save nahi hai.</div>
+        {% endif %}
     </div>
     {% endfor %}
 </div>
 
 <script>
+    function onCalendarPick(input) {
+        if (!input || !input.value) return;
+        const val = input.value < "2027-01-01" ? "2027-01-01" : input.value;
+        input.value = val;
+        window.location.href = "{{ url_for('habits.daily_tracker') }}?date=" + encodeURIComponent(val);
+    }
+
     function toggleStats(periodKey, btn) {
         const target = document.getElementById("stats-" + periodKey);
         if (!target) return;
