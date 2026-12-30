@@ -11,29 +11,30 @@ habits_bp = Blueprint(
     url_prefix="/daily"
 )
 
+_HABIT_SCHEMA_READY = False
+
+
+def ensure_habit_schema_once():
+    global _HABIT_SCHEMA_READY
+    if _HABIT_SCHEMA_READY:
+        return
+    ensure_habit_columns()
+    _HABIT_SCHEMA_READY = True
+
 
 def get_ist_today():
     return (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
 
 
-def calculate_streak(user_id, today_date):
-    logs = (
-        DailyProgress.query
-        .filter_by(user_id=user_id)
-        .order_by(DailyProgress.log_date.desc())
-        .all()
-    )
+def calculate_streak_from_logs(logs, today_date):
     if not logs:
         return 0
-
-    log_dates = {log.log_date for log in logs}
+    log_dates = {log.log_date for log in logs if log.log_date}
     streak = 0
     check_date = today_date if today_date in log_dates else today_date - timedelta(days=1)
-
     while check_date in log_dates:
         streak += 1
         check_date -= timedelta(days=1)
-
     return streak
 
 
@@ -113,7 +114,7 @@ def build_period_stats(all_logs, today_date, days_count):
 @habits_bp.route("/")
 @login_required
 def daily_tracker():
-    ensure_habit_columns()
+    ensure_habit_schema_once()
     today = get_ist_today()
     date_str = request.args.get("date")
 
@@ -126,22 +127,23 @@ def daily_tracker():
     except ValueError:
         selected_date = today
 
-    entry = DailyProgress.query.filter_by(
-        user_id=current_user.id,
-        log_date=selected_date
-    ).first()
-
+    cutoff_date = today - timedelta(days=365)
     all_logs = (
         DailyProgress.query
-        .filter_by(user_id=current_user.id)
+        .filter(
+            DailyProgress.user_id == current_user.id,
+            DailyProgress.log_date >= cutoff_date,
+        )
         .order_by(DailyProgress.log_date.desc())
         .all()
     )
 
+    entry = next((l for l in all_logs if l.log_date == selected_date), None)
+
     week_stats = build_period_stats(all_logs, today, 7)
     month_stats = build_period_stats(all_logs, today, 30)
     year_stats = build_period_stats(all_logs, today, 365)
-    streak = calculate_streak(current_user.id, today)
+    streak = calculate_streak_from_logs(all_logs, today)
 
     return render_template(
         "habits/daily.html",
@@ -159,7 +161,7 @@ def daily_tracker():
 @habits_bp.route("/save", methods=["POST"])
 @login_required
 def save_daily():
-    ensure_habit_columns()
+    ensure_habit_schema_once()
     today = get_ist_today()
     date_str = request.form.get("log_date")
 
@@ -184,7 +186,6 @@ def save_daily():
         )
         db.session.add(entry)
 
-    # Positive checkboxes
     entry.study = "study" in request.form
     entry.gym = "gym" in request.form
     entry.running = "running" in request.form
@@ -204,20 +205,17 @@ def save_daily():
     entry.home_workout = "home_workout" in request.form
     entry.water_5l = "water_5l" in request.form
 
-    # Restraint checkboxes (checked = clean / avoided)
     entry.bad_habit = ("no_porn" not in request.form) and ("no_bad_habits" not in request.form)
     entry.junk_food = "no_junk_food" not in request.form
     entry.social_media = ("less_social_media" not in request.form) and ("no_social_media" not in request.form)
     entry.no_game = "no_game" not in request.form
 
-    # Side panel time tracking
     entry.study_hours = float(request.form.get("study_hours") or 0)
     entry.gym_mins = int(request.form.get("gym_mins") or 0)
     entry.running_mins = int(request.form.get("running_mins") or 0)
     entry.sleep_hours = float(request.form.get("sleep_hours") or 0)
     entry.social_media_mins = int(request.form.get("social_media_mins") or 0)
 
-    # Reflections
     entry.thoughts = (request.form.get("thoughts") or "").strip()
     entry.regret = (request.form.get("regret") or "").strip()
 
