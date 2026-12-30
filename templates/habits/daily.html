@@ -13,12 +13,6 @@
         gap: 10px;
         margin-bottom: 14px;
     }
-    .task-badges {
-        display: flex;
-        gap: 8px;
-        align-items: center;
-        flex-wrap: wrap;
-    }
     .badge-pill {
         padding: 6px 12px;
         border-radius: 999px;
@@ -82,7 +76,6 @@
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: 8px;
-        margin-bottom: 12px;
     }
     .period-tab {
         padding: 9px 10px;
@@ -99,12 +92,19 @@
         color: #ffffff;
         border-color: transparent;
     }
+    .stats-panel {
+        display: none;
+        margin-top: 12px;
+    }
     .stat-line {
         display: flex;
         justify-content: space-between;
         padding: 8px 0;
         border-bottom: 1px solid var(--border-subtle);
         font-size: 0.88rem;
+    }
+    .stat-line:last-child {
+        border-bottom: none;
     }
     .stat-line span:first-child {
         color: var(--text-muted);
@@ -123,13 +123,10 @@
             {{ selected_date.strftime('%A, %d %b %Y') }}
         </div>
     </div>
-    <div class="task-badges">
-        <span class="badge-pill">Streak: {{ streak | default(0) }}d</span>
-        <span class="badge-pill badge-score">Score: {{ cur_score }}%</span>
-    </div>
+    <span class="badge-pill badge-score">Score: {{ cur_score }}%</span>
 </div>
 
-<form method="POST" action="{{ url_for('habits.save_daily') }}">
+<form method="POST" action="{{ url_for('habits.save_daily') }}" onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.innerText='Saving...';}">
     <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <h3>Today's Checklist</h3>
@@ -288,13 +285,13 @@
 
 <div class="card">
     <div class="stats-tabs">
-        <button type="button" class="period-tab active" onclick="showStats('week', this)">7 Days</button>
-        <button type="button" class="period-tab" onclick="showStats('month', this)">30 Days</button>
-        <button type="button" class="period-tab" onclick="showStats('year', this)">365 Days</button>
+        <button type="button" class="period-tab" onclick="toggleStats('week', this)">7 Days</button>
+        <button type="button" class="period-tab" onclick="toggleStats('month', this)">30 Days</button>
+        <button type="button" class="period-tab" onclick="toggleStats('year', this)">365 Days</button>
     </div>
 
     {% for key, st in [('week', week_stats), ('month', month_stats), ('year', year_stats)] %}
-    <div id="stats-{{ key }}" class="stats-panel" {% if key != 'week' %}style="display:none;"{% endif %}>
+    <div id="stats-{{ key }}" class="stats-panel">
         <div class="stat-line"><span>Average Score</span><span>{{ st.avg_score }}%</span></div>
         <div class="stat-line"><span>Logged Days</span><span>{{ st.logged_days }}</span></div>
         <div class="stat-line"><span>NO PORN Days</span><span>{{ st.clean_bad_habit }}</span></div>
@@ -313,16 +310,23 @@
 </div>
 
 <script>
-    function showStats(periodKey, btn) {
+    function toggleStats(periodKey, btn) {
+        const target = document.getElementById("stats-" + periodKey);
+        if (!target) return;
+
+        const isAlreadyOpen = target.style.display === "block";
+
         document.querySelectorAll(".stats-panel").forEach(el => {
             el.style.display = "none";
         });
         document.querySelectorAll(".period-tab").forEach(el => {
             el.classList.remove("active");
         });
-        const target = document.getElementById("stats-" + periodKey);
-        if (target) target.style.display = "block";
-        if (btn) btn.classList.add("active");
+
+        if (!isAlreadyOpen) {
+            target.style.display = "block";
+            if (btn) btn.classList.add("active");
+        }
     }
 </script>
 {% endblock %}
