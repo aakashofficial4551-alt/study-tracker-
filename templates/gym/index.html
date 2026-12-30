@@ -2,197 +2,374 @@
 {% block title %}Gym - UR RECORDS{% endblock %}
 
 {% block content %}
-{% set raw_days = gym_days | default({
-    1: {"title": "Chest & Triceps", "exercises": ["Flat Bench Press", "Incline Dumbbell Press", "Chest Flys", "Cable Crossovers", "Tricep Pushdowns", "Overhead Tricep Extension", "Dips"]},
-    2: {"title": "Back & Biceps", "exercises": ["Lat Pulldowns", "Barbell Rows", "Seated Cable Rows", "T-Bar Row", "Barbell Bicep Curls", "Hammer Curls", "Concentration Curls"]},
-    3: {"title": "Legs & Squats", "exercises": ["Squats", "Leg Press", "Walking Lunges", "Leg Extensions", "Hamstring Curls", "Calf Raises"]},
-    4: {"title": "Shoulders & Abs", "exercises": ["Overhead Press", "Lateral Raises", "Front Raises", "Rear Delt Flys", "Shrugs", "Planks", "Crunches"]}
-}) %}
+{% set min_date_str = "2027-01-01" %}
+{% set selected_day = active_day | default(1) | int %}
+{% set raw_date = (selected_date.isoformat() if selected_date is defined and selected_date else min_date_str) %}
+{% set gym_date_val = raw_date if raw_date >= min_date_str else min_date_str %}
 
-{% set active_day = (day | default(1)) | int %}
-{% if active_day not in [1, 2, 3, 4] %}{% set active_day = 1 %}{% endif %}
-{% set current_plan = raw_days.get(active_day, {"title": "Workout", "exercises": []}) %}
-{% set ex_list = current_plan.exercises | default([]) %}
-{% set total_ex = ex_list | length %}
+{% set plans = {
+    1: ("Chest & Triceps", [
+        "Flat Bench Press",
+        "Incline Dumbbell Press",
+        "Chest Flys",
+        "Cable Crossovers",
+        "Tricep Pushdowns",
+        "Overhead Tricep Extension",
+        "Dips"
+    ]),
+    2: ("Back & Biceps", [
+        "Deadlifts",
+        "Pull-Ups / Lat Pulldowns",
+        "Barbell Rows",
+        "Seated Cable Rows",
+        "Barbell Curls",
+        "Hammer Curls",
+        "Face Pulls"
+    ]),
+    3: ("Legs & Squats", [
+        "Barbell Squats",
+        "Romanian Deadlifts",
+        "Leg Press",
+        "Leg Extensions",
+        "Lying Leg Curls",
+        "Standing Calf Raises",
+        "Walking Lunges"
+    ]),
+    4: ("Shoulders & Abs", [
+        "Overhead Press",
+        "Lateral Raises",
+        "Front Raises",
+        "Rear Delt Flys",
+        "Hanging Leg Raises",
+        "Cable Crunches",
+        "Planks"
+    ])
+} %}
+
+{% set cur_plan = plans.get(selected_day, plans[1]) %}
+{% set cur_muscle = cur_plan[0] %}
+{% set cur_exercises = cur_plan[1] %}
 
 <style>
-    .day-tabs {
+    .gym-tabs {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
         gap: 8px;
         margin-bottom: 14px;
     }
-    .day-tab {
-        display: block;
-        text-align: center;
-        text-decoration: none;
-        padding: 11px 8px;
+    .gym-day-btn {
+        padding: 10px 8px;
         border-radius: 12px;
-        font-weight: 800;
-        font-size: 0.88rem;
+        border: 1px solid var(--border-subtle);
         background: var(--bg-card);
         color: var(--text-main);
-        border: 1px solid var(--border-subtle);
+        font-weight: 800;
+        font-size: 0.88rem;
+        cursor: pointer;
     }
-    .day-tab.active {
+    .gym-day-btn.active {
         background: var(--grad-primary);
         color: #ffffff;
         border-color: transparent;
     }
-    .gym-grid {
+    .gym-layout {
         display: grid;
-        grid-template-columns: 1.25fr 1fr;
-        gap: 12px;
+        grid-template-columns: 1fr;
+        gap: 14px;
     }
-    @media (max-width: 760px) {
-        .gym-grid { grid-template-columns: 1fr; }
+    @media (min-width: 820px) {
+        .gym-layout {
+            grid-template-columns: 1.35fr 0.9fr;
+            align-items: start;
+        }
     }
-    .ex-row {
+    .muscle-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+    }
+    .muscle-title {
+        font-size: 1rem;
+        font-weight: 800;
+        color: var(--pink);
+    }
+    .gym-pct-badge {
+        font-size: 0.9rem;
+        font-weight: 800;
+        color: #16c784;
+    }
+    .ex-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .ex-item {
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 11px 12px;
-        border-radius: 11px;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: 12px;
         background: var(--bg-black);
         border: 1px solid var(--border-subtle);
-        margin-bottom: 8px;
         cursor: pointer;
         user-select: none;
     }
-    .ex-row input[type="checkbox"] {
-        width: 18px;
-        height: 18px;
+    .ex-item input[type="checkbox"] {
+        width: 19px;
+        height: 19px;
         margin: 0;
         accent-color: #16c784;
         cursor: pointer;
+        flex-shrink: 0;
     }
-    .ex-row.done span {
-        color: #16c784;
-        text-decoration: line-through;
+    .ex-name {
+        font-size: 0.9rem;
+        font-weight: 700;
+        color: var(--text-main);
     }
-    .hist-table {
+    .gym-cal-card {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+    .gym-cal-card input[type="date"] {
+        max-width: 210px;
+        margin: 0;
+        font-weight: 700;
+    }
+    .progress-toggle-btn {
         width: 100%;
-        border-collapse: collapse;
-        font-size: 0.84rem;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-black);
+        color: var(--text-main);
+        font-weight: 800;
+        font-size: 0.92rem;
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
     }
-    .hist-table th, .hist-table td {
-        padding: 10px 8px;
-        border-bottom: 1px solid var(--border-subtle);
-        text-align: left;
+    .progress-toggle-btn.active {
+        background: var(--grad-primary);
+        color: #ffffff;
+        border-color: transparent;
     }
-    .hist-table th {
-        font-size: 0.72rem;
-        text-transform: uppercase;
-        color: var(--text-muted);
+    #gym-progress-panel {
+        display: none;
+        margin-top: 12px;
+    }
+    .notes-bold {
+        font-weight: 800;
+        color: #0ea5e9;
     }
 </style>
 
-<h1 style="margin-bottom: 14px;">Gym</h1>
+<div style="margin-bottom:14px;">
+    <h1>Gym</h1>
+</div>
 
-<div class="day-tabs">
-    {% for d_num in [1, 2, 3, 4] %}
-        <a href="{{ url_for('gym.index', day=d_num) }}" class="day-tab {% if active_day == d_num %}active{% endif %}">
-            Day {{ d_num }}
-        </a>
+<div class="gym-tabs">
+    {% for d in [1, 2, 3, 4] %}
+        <button
+            type="button"
+            class="gym-day-btn {% if selected_day == d %}active{% endif %}"
+            onclick="switchGymDay({{ d }})"
+        >Day {{ d }}</button>
     {% endfor %}
 </div>
 
-<form id="gym-log-form" method="POST" action="{{ url_for('gym.index', day=active_day) }}">
-    <input type="hidden" name="day" value="{{ active_day }}">
-    <input type="hidden" name="muscle_group" value="{{ current_plan.title }}">
+<form method="POST" action="{{ url_for('gym.save_workout') if 'gym.save_workout' in current_app.view_functions else url_for('gym.index') }}" onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.innerText='Saving...';}">
+    <input type="hidden" name="day_number" id="gym-day-input" value="{{ selected_day }}">
+    <input type="hidden" name="muscle_group" id="gym-muscle-input" value="{{ cur_muscle }}">
 
-    <div class="gym-grid">
+    <div class="gym-layout">
         <div class="card">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                <h3 style="color:#ff2e88;">{{ current_plan.title }}</h3>
-                <strong id="ex-ratio" style="color:#16c784;">0/{{ total_ex }} (0%)</strong>
+            <div class="muscle-head">
+                <span class="muscle-title" id="gym-muscle-label">{{ cur_muscle }}</span>
+                <span class="gym-pct-badge" id="gym-ratio-label">0/{{ cur_exercises|length }} (0%)</span>
             </div>
 
-            {% for ex in ex_list %}
-            <label class="ex-row">
-                <input type="checkbox" class="gym-ex-cb" name="completed_exercises" value="{{ ex }}" onchange="recalcGym()">
-                <span>{{ ex }}</span>
-            </label>
-            {% endfor %}
+            <div class="ex-list" id="gym-exercise-list">
+                {% for ex in cur_exercises %}
+                    <label class="ex-item">
+                        <input
+                            type="checkbox"
+                            name="exercises"
+                            value="{{ ex }}"
+                            class="gym-ex-check"
+                            onchange="updateGymRatio()"
+                        >
+                        <span class="ex-name">{{ ex }}</span>
+                    </label>
+                {% endfor %}
+            </div>
         </div>
 
         <div class="card">
-            <label>Date</label>
-            <input type="date" id="gym-log-date" name="log_date" value="{{ today_str }}" required>
+            <label for="gym-duration">Duration (min)</label>
+            <input
+                id="gym-duration"
+                type="number"
+                min="0"
+                name="duration_mins"
+                value="{{ entry.duration_mins if entry is defined and entry and entry.duration_mins is not none else 60 }}"
+            >
 
-            <label>Duration (min)</label>
-            <input type="number" name="duration_min" min="0" value="60">
+            <label for="gym-notes" class="notes-bold">Notes</label>
+            <textarea
+                id="gym-notes"
+                name="notes"
+                rows="4"
+                style="font-weight:700;"
+            >{{ entry.notes if entry is defined and entry and entry.notes else '' }}</textarea>
 
-            <label>Notes</label>
-            <textarea name="notes" rows="3"></textarea>
-
-            <button type="submit" class="btn" style="width:100%; margin-top:6px;">Save</button>
+            <button type="submit" class="btn" style="width:100%;">Save</button>
         </div>
+    </div>
+
+    <div class="card gym-cal-card">
+        <div>
+            <h3 style="margin-bottom:2px;">Calendar (2027+)</h3>
+            <div style="font-size:0.8rem; color:var(--text-muted);">1 Jan 2027 se aage ki date select karo</div>
+        </div>
+        <input
+            type="date"
+            name="workout_date"
+            min="2027-01-01"
+            value="{{ gym_date_val }}"
+            onchange="onGymDatePick(this)"
+        >
     </div>
 </form>
 
-<div class="card" style="margin-top:14px;">
-    <h3 style="margin-bottom:10px;">History</h3>
-    <div style="overflow-x:auto;">
-        <table class="hist-table">
-            <thead>
-                <tr>
-                    <th>Date</th>
-                    <th>Muscle</th>
-                    <th>Done</th>
-                    <th>Time</th>
-                    <th>Notes</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in history | default([]) %}
-                <tr>
-                    <td>{{ row.workout_date.strftime('%d %b') if row.workout_date else '' }}</td>
-                    <td>{{ row.day_title }}</td>
-                    <td>{{ row.completed_count }}/{{ row.total_count }}</td>
-                    <td>{{ row.duration_mins }} min</td>
-                    <td>{{ row.notes or '-' }}</td>
-                    <td>
-                        <form method="POST" action="{{ url_for('gym.delete_log', log_id=row.id) }}" style="display:inline;">
-                            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                        </form>
-                    </td>
-                </tr>
-                {% else %}
-                <tr>
-                    <td colspan="6" style="color:var(--text-muted);">No workout history yet.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+<div class="card">
+    <button type="button" class="progress-toggle-btn" id="gym-progress-btn" onclick="toggleGymProgress()">
+        <span>Progress &amp; History</span>
+        <span id="gym-progress-arrow">+</span>
+    </button>
+
+    <div id="gym-progress-panel">
+        <div style="overflow-x:auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Muscle</th>
+                        <th>Done</th>
+                        <th>Time</th>
+                        <th>Notes</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% set ns = namespace(has_rows=false) %}
+                    {% for log in logs or [] %}
+                        {% set log_iso = log.workout_date.isoformat() if log.workout_date is defined and log.workout_date else (log.log_date.isoformat() if log.log_date is defined and log.log_date else '') %}
+                        {% if not log_iso or log_iso >= min_date_str %}
+                            {% set ns.has_rows = true %}
+                            <tr>
+                                <td>{{ log_iso or '-' }}</td>
+                                <td>{{ log.muscle_group or log.day_title or '-' }}</td>
+                                <td>{{ log.completed_count | default(0) }}/{{ log.total_count | default(7) }}</td>
+                                <td>{{ log.duration_mins | default(0) }} min</td>
+                                <td class="notes-bold">{{ log.notes or '-' }}</td>
+                                <td>
+                                    {% if 'gym.delete_workout' in current_app.view_functions %}
+                                        <form method="POST" action="{{ url_for('gym.delete_workout', log_id=log.id) }}" style="margin:0;">
+                                            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                        </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endif %}
+                    {% endfor %}
+                    {% if not ns.has_rows %}
+                        <tr>
+                            <td colspan="6" style="color:var(--text-muted);">2027+ ke liye koi gym progress save nahi hai.</td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 
 <script>
-    function recalcGym() {
-        const boxes = Array.from(document.querySelectorAll(".gym-ex-cb"));
-        const total = boxes.length;
-        const done = boxes.filter(cb => cb.checked).length;
-        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    const GYM_PLANS = {
+        1: {
+            title: "Chest & Triceps",
+            exercises: ["Flat Bench Press", "Incline Dumbbell Press", "Chest Flys", "Cable Crossovers", "Tricep Pushdowns", "Overhead Tricep Extension", "Dips"]
+        },
+        2: {
+            title: "Back & Biceps",
+            exercises: ["Deadlifts", "Pull-Ups / Lat Pulldowns", "Barbell Rows", "Seated Cable Rows", "Barbell Curls", "Hammer Curls", "Face Pulls"]
+        },
+        3: {
+            title: "Legs & Squats",
+            exercises: ["Barbell Squats", "Romanian Deadlifts", "Leg Press", "Leg Extensions", "Lying Leg Curls", "Standing Calf Raises", "Walking Lunges"]
+        },
+        4: {
+            title: "Shoulders & Abs",
+            exercises: ["Overhead Press", "Lateral Raises", "Front Raises", "Rear Delt Flys", "Hanging Leg Raises", "Cable Crunches", "Planks"]
+        }
+    };
 
-        boxes.forEach(cb => {
-            cb.closest(".ex-row").classList.toggle("done", cb.checked);
-        });
-
-        const ratioEl = document.getElementById("ex-ratio");
-        if (ratioEl) ratioEl.textContent = `${done}/${total} (${pct}%)`;
-
-        const dateEl = document.getElementById("gym-log-date");
-        const logDateStr = (dateEl && dateEl.value) ? dateEl.value : "{{ today_str }}";
-        localStorage.setItem("ur_gym_pct", String(pct));
-        localStorage.setItem("ur_gym_pct_date", logDateStr);
+    function updateGymRatio() {
+        const checks = document.querySelectorAll(".gym-ex-check");
+        const total = checks.length || 1;
+        const done = Array.from(checks).filter(c => c.checked).length;
+        const pct = Math.round((done / total) * 100);
+        const label = document.getElementById("gym-ratio-label");
+        if (label) label.textContent = `${done}/${total} (${pct}%)`;
     }
 
-    document.getElementById("gym-log-form").addEventListener("submit", function () {
-        recalcGym();
-    });
+    function switchGymDay(dayNum) {
+        const plan = GYM_PLANS[dayNum] || GYM_PLANS[1];
+        document.getElementById("gym-day-input").value = dayNum;
+        document.getElementById("gym-muscle-input").value = plan.title;
+        document.getElementById("gym-muscle-label").textContent = plan.title;
 
-    recalcGym();
+        document.querySelectorAll(".gym-day-btn").forEach((btn, idx) => {
+            btn.classList.toggle("active", (idx + 1) === dayNum);
+        });
+
+        const list = document.getElementById("gym-exercise-list");
+        if (list) {
+            list.innerHTML = plan.exercises.map(ex => `
+                <label class="ex-item">
+                    <input type="checkbox" name="exercises" value="${ex}" class="gym-ex-check" onchange="updateGymRatio()">
+                    <span class="ex-name">${ex}</span>
+                </label>
+            `).join("");
+        }
+        updateGymRatio();
+    }
+
+    function onGymDatePick(input) {
+        if (!input || !input.value) return;
+        const val = input.value < "2027-01-01" ? "2027-01-01" : input.value;
+        input.value = val;
+        const baseUrl = "{{ url_for('gym.index') }}";
+        window.location.href = `${baseUrl}?date=${encodeURIComponent(val)}`;
+    }
+
+    function toggleGymProgress() {
+        const panel = document.getElementById("gym-progress-panel");
+        const btn = document.getElementById("gym-progress-btn");
+        const arrow = document.getElementById("gym-progress-arrow");
+        if (!panel) return;
+
+        const isOpen = panel.style.display === "block";
+        panel.style.display = isOpen ? "none" : "block";
+        if (btn) btn.classList.toggle("active", !isOpen);
+        if (arrow) arrow.textContent = isOpen ? "+" : "−";
+    }
+
+    updateGymRatio();
 </script>
 {% endblock %}
