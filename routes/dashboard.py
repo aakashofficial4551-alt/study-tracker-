@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 from flask import Blueprint, render_template, session
 from flask_login import login_required, current_user
 
@@ -7,6 +7,8 @@ from models.study_session import StudySession
 from models.gym import GymLog
 
 dashboard_bp = Blueprint("dashboard", __name__, url_prefix="/dashboard")
+
+MIN_TRACKER_DATE = date(2027, 1, 1)
 
 GYM_PLAN_TITLES = {
     1: "Chest & Triceps",
@@ -60,6 +62,18 @@ def dashboard():
             user_id=current_user.id,
             log_date=today,
         ).first()
+
+        if today_log is None:
+            today_log = (
+                DailyProgress.query
+                .filter(
+                    DailyProgress.user_id == current_user.id,
+                    DailyProgress.log_date >= MIN_TRACKER_DATE,
+                )
+                .order_by(DailyProgress.log_date.desc(), DailyProgress.id.desc())
+                .first()
+            )
+
         if today_log is not None:
             if getattr(today_log, "score", None) is None and hasattr(today_log, "calculate_score"):
                 today_log.calculate_score()
@@ -73,6 +87,14 @@ def dashboard():
             task_pct_map = session.get("task_pct_by_date") or {}
             if today_str in task_pct_map:
                 today_score = int(task_pct_map[today_str] or 0)
+            else:
+                future_vals = [
+                    int(v or 0)
+                    for k, v in task_pct_map.items()
+                    if k >= MIN_TRACKER_DATE.isoformat()
+                ]
+                if future_vals:
+                    today_score = future_vals[-1]
         except Exception:
             pass
 
@@ -121,12 +143,10 @@ def dashboard():
                 else:
                     next_gym_day = (raw_day % 4) + 1
 
-        today_gym = next((g for g in recent_gym if _extract_date(g) == today), None)
-        if today_gym:
-            done_c = getattr(today_gym, "completed_count", None)
+            done_c = getattr(last_gym, "completed_count", None)
             if done_c is None:
-                done_c = getattr(today_gym, "done_count", None)
-            total_c = getattr(today_gym, "total_count", None)
+                done_c = getattr(last_gym, "done_count", None)
+            total_c = getattr(last_gym, "total_count", None)
             if done_c is not None and (total_c or 0) > 0:
                 gym_pct = round((int(done_c or 0) / int(total_c)) * 100)
     except Exception:
@@ -139,6 +159,8 @@ def dashboard():
             gym_pct_map = session.get("gym_pct_by_date") or {}
             if today_str in gym_pct_map:
                 gym_pct = int(gym_pct_map[today_str] or 0)
+            elif session.get("last_gym_pct") is not None:
+                gym_pct = int(session.get("last_gym_pct") or 0)
         except Exception:
             pass
 
