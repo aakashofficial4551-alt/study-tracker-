@@ -2,36 +2,9 @@
 {% block title %}Subject - UR RECORDS{% endblock %}
 
 {% block content %}
-{% set min_date_str = "2027-01-01" %}
-{% set safe_date = today_str if today_str and today_str >= min_date_str else min_date_str %}
-
 <style>
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     @media (max-width: 520px) { .two-col { grid-template-columns: 1fr; gap: 0; } }
-
-    .toggle-card-btn {
-        width: 100%;
-        padding: 13px 14px;
-        border-radius: 12px;
-        border: 1px solid var(--border-subtle);
-        background: var(--bg-black);
-        color: var(--text-main);
-        font-weight: 800;
-        font-size: 0.94rem;
-        cursor: pointer;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
-    .toggle-card-btn.active {
-        background: var(--grad-primary);
-        color: #ffffff;
-        border-color: transparent;
-    }
-    .collapse-body {
-        display: none;
-        margin-top: 12px;
-    }
 
     .subj-accordion {
         border: 1px solid var(--border-subtle);
@@ -49,15 +22,30 @@
         cursor: pointer;
         user-select: none;
     }
-    .subj-title-wrap { display: flex; align-items: center; gap: 9px; }
-    .subj-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-    .subj-meta { font-size: 0.76rem; color: var(--text-muted); margin-top: 2px; }
+    .subj-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+    }
+    .subj-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        flex-shrink: 0;
+    }
+    .subj-meta {
+        font-size: 0.76rem;
+        color: var(--text-muted);
+        margin-top: 2px;
+    }
     .subj-body {
         display: none;
         padding: 0 12px 12px 12px;
         border-top: 1px solid var(--border-subtle);
     }
-    .subj-accordion.open .subj-body { display: block; }
+    .subj-accordion.open .subj-body {
+        display: block;
+    }
     .ch-row {
         display: flex;
         align-items: center;
@@ -76,9 +64,23 @@
         flex-shrink: 0;
         cursor: pointer;
     }
-    .ch-num { font-size: 0.78rem; font-weight: 800; color: var(--text-muted); width: 22px; flex-shrink: 0; }
-    .ch-title { font-size: 0.88rem; font-weight: 600; color: var(--text-main); }
-    .ch-row.done .ch-title { color: #16c784; text-decoration: line-through; opacity: 0.85; }
+    .ch-num {
+        font-size: 0.78rem;
+        font-weight: 800;
+        color: var(--text-muted);
+        width: 22px;
+        flex-shrink: 0;
+    }
+    .ch-title {
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--text-main);
+    }
+    .ch-row.done .ch-title {
+        color: #16c784;
+        text-decoration: line-through;
+        opacity: 0.85;
+    }
 
     .test-item {
         display: flex;
@@ -125,10 +127,61 @@
     </div>
 </div>
 
-<!-- ADD TEST -->
+<!-- OVERALL SYLLABUS PROGRESS -->
 <div class="card" style="margin-top:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3>Syllabus</h3>
+        <strong id="overall-pct-text" style="color:#16c784;">{{ syllabus_progress }}%</strong>
+    </div>
+    <div class="progress-bar">
+        <div id="overall-pct-bar" class="progress-fill" style="width: {{ syllabus_progress }}%;"></div>
+    </div>
+    <p id="overall-sub-text" style="font-size:0.8rem; color:var(--text-muted); margin-top:8px;">
+        Completed: {{ completed_chapters }} &nbsp;|&nbsp; Pending: {{ pending_chapters }}
+    </p>
+</div>
+
+<!-- SUBJECT-WISE CBSE CHAPTERS -->
+<div class="card">
+    <h3 style="margin-bottom:12px;">Syllabus Chapters</h3>
+
+    {% for blk in syllabus_blocks %}
+    <div class="subj-accordion {% if loop.first %}open{% endif %}" data-subj="{{ blk.subject.name }}">
+        <div class="subj-header" onclick="this.parentElement.classList.toggle('open')">
+            <div class="subj-title-wrap">
+                <span class="subj-dot" style="background:{{ blk.subject.color or '#ff2e88' }};"></span>
+                <div>
+                    <strong style="font-size:0.98rem;">{{ blk.subject.name }}</strong>
+                    <div class="subj-meta">
+                        {% if blk.theory_marks %}Theory: {{ blk.theory_marks }} marks &nbsp;•&nbsp; {% endif %}
+                        <span class="subj-count">{{ blk.done }}/{{ blk.total }}</span> Chapters
+                    </div>
+                </div>
+            </div>
+            <strong class="subj-pct" style="color:#16c784; font-size:0.92rem;">{{ blk.pct }}%</strong>
+        </div>
+
+        <div class="subj-body">
+            {% if blk.chapters %}
+                {% for ch in blk.chapters %}
+                <label class="ch-row {% if ch.completed %}done{% endif %}">
+                    <input type="checkbox" {% if ch.completed %}checked{% endif %} onchange="toggleChapter({{ ch.id }}, this)">
+                    <span class="ch-num">{{ ch.chapter_number }}.</span>
+                    <span class="ch-title">{{ ch.title }}</span>
+                </label>
+                {% endfor %}
+            {% else %}
+                <p style="font-size:0.84rem; color:var(--text-muted); padding:10px 4px;">No chapters added.</p>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- ADD TEST -->
+<div class="card">
     <h3 style="margin-bottom: 12px; color:#ff2e88;">Add Test</h3>
-    <form method="POST" action="{{ url_for('subject.add_test') }}" onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.innerText='Saving...';}">
+    <form method="POST" action="{{ url_for('subject.add_test') }}">
         <div class="two-col">
             <div>
                 <label>Test Name</label>
@@ -148,7 +201,7 @@
         <div class="two-col">
             <div>
                 <label>Date</label>
-                <input type="date" name="test_date" min="2027-01-01" value="{{ safe_date }}" onchange="if(this.value && this.value < '2027-01-01'){this.value='2027-01-01';}" required>
+                <input type="date" name="test_date" value="{{ today_str }}" required>
             </div>
             <div>
                 <label>Time</label>
@@ -171,10 +224,45 @@
     </form>
 </div>
 
+<!-- TEST RECORDS -->
+<div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3>Test Records</h3>
+        <span style="font-size:0.8rem; color:var(--text-muted);">{{ tests|length }}</span>
+    </div>
+
+    {% if tests %}
+        {% for t in tests %}
+        <div class="test-item">
+            <div>
+                <div style="font-weight:800; font-size:0.96rem; color:var(--text-main);">
+                    {{ t.test_name }}
+                    <span class="pct-badge {% if t.percentage >= 75 %}pct-high{% elif t.percentage >= 50 %}pct-mid{% else %}pct-low{% endif %}">
+                        {{ t.percentage }}%
+                    </span>
+                </div>
+                <div style="font-size:0.8rem; color:var(--text-muted); margin-top:3px;">
+                    <strong style="color:var(--text-main);">{{ t.subject_name }}</strong> &nbsp;•&nbsp;
+                    <strong style="color:#16c784;">{{ '%g'|format(t.marks_obtained) }} / {{ '%g'|format(t.total_marks) }}</strong>
+                </div>
+                <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">
+                    {{ t.test_date.strftime('%d %b %Y') }}{% if t.test_time %} • {{ t.test_time }}{% endif %}
+                </div>
+            </div>
+            <form method="POST" action="{{ url_for('subject.delete_test', id=t.id) }}" onsubmit="return confirm('Delete this record?');">
+                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+            </form>
+        </div>
+        {% endfor %}
+    {% else %}
+        <p style="color:var(--text-muted); font-size:0.86rem;">No records.</p>
+    {% endif %}
+</div>
+
 <!-- ADD SUBJECT -->
 <div class="card">
     <h3 style="margin-bottom: 12px;">Add Subject</h3>
-    <form method="POST" action="{{ url_for('subject.add_subject') }}" onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.innerText='Saving...';}">
+    <form method="POST" action="{{ url_for('subject.add_subject') }}">
         <div class="two-col">
             <div>
                 <label>Subject Name</label>
@@ -192,108 +280,7 @@
     </form>
 </div>
 
-<!-- COLLAPSIBLE PROGRESS & SYLLABUS -->
-<div class="card">
-    <button type="button" class="toggle-card-btn" id="btn-syllabus-progress" onclick="toggleSection('panel-syllabus-progress', 'btn-syllabus-progress', 'arrow-syllabus-progress')">
-        <span>Progress &amp; Syllabus ({{ syllabus_progress }}%)</span>
-        <span id="arrow-syllabus-progress">+</span>
-    </button>
-
-    <div id="panel-syllabus-progress" class="collapse-body">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <strong>Overall Syllabus</strong>
-            <strong id="overall-pct-text" style="color:#16c784;">{{ syllabus_progress }}%</strong>
-        </div>
-        <div class="progress-bar">
-            <div id="overall-pct-bar" class="progress-fill" style="width: {{ syllabus_progress }}%;"></div>
-        </div>
-        <p id="overall-sub-text" style="font-size:0.8rem; color:var(--text-muted); margin:8px 0 14px 0;">
-            Completed: {{ completed_chapters }} &nbsp;|&nbsp; Pending: {{ pending_chapters }}
-        </p>
-
-        {% for blk in syllabus_blocks %}
-        <div class="subj-accordion" data-subj="{{ blk.subject.name }}">
-            <div class="subj-header" onclick="this.parentElement.classList.toggle('open')">
-                <div class="subj-title-wrap">
-                    <span class="subj-dot" style="background:{{ blk.subject.color or '#ff2e88' }};"></span>
-                    <div>
-                        <strong style="font-size:0.98rem;">{{ blk.subject.name }}</strong>
-                        <div class="subj-meta">
-                            {% if blk.theory_marks %}Theory: {{ blk.theory_marks }} marks &nbsp;•&nbsp; {% endif %}
-                            <span class="subj-count">{{ blk.done }}/{{ blk.total }}</span> Chapters
-                        </div>
-                    </div>
-                </div>
-                <strong class="subj-pct" style="color:#16c784; font-size:0.92rem;">{{ blk.pct }}%</strong>
-            </div>
-
-            <div class="subj-body">
-                {% if blk.chapters %}
-                    {% for ch in blk.chapters %}
-                    <label class="ch-row {% if ch.completed %}done{% endif %}">
-                        <input type="checkbox" {% if ch.completed %}checked{% endif %} onchange="toggleChapter({{ ch.id }}, this)">
-                        <span class="ch-num">{{ ch.chapter_number }}.</span>
-                        <span class="ch-title">{{ ch.title }}</span>
-                    </label>
-                    {% endfor %}
-                {% else %}
-                    <p style="font-size:0.84rem; color:var(--text-muted); padding:10px 4px;">No chapters added.</p>
-                {% endif %}
-            </div>
-        </div>
-        {% endfor %}
-    </div>
-</div>
-
-<!-- COLLAPSIBLE TEST RECORDS -->
-<div class="card">
-    <button type="button" class="toggle-card-btn" id="btn-test-records" onclick="toggleSection('panel-test-records', 'btn-test-records', 'arrow-test-records')">
-        <span>Test Records ({{ tests|length }})</span>
-        <span id="arrow-test-records">+</span>
-    </button>
-
-    <div id="panel-test-records" class="collapse-body">
-        {% if tests %}
-            {% for t in tests %}
-            <div class="test-item">
-                <div>
-                    <div style="font-weight:800; font-size:0.96rem; color:var(--text-main);">
-                        {{ t.test_name }}
-                        <span class="pct-badge {% if t.percentage >= 75 %}pct-high{% elif t.percentage >= 50 %}pct-mid{% else %}pct-low{% endif %}">
-                            {{ t.percentage }}%
-                        </span>
-                    </div>
-                    <div style="font-size:0.8rem; color:var(--text-muted); margin-top:3px;">
-                        <strong style="color:var(--text-main);">{{ t.subject_name }}</strong> &nbsp;•&nbsp;
-                        <strong style="color:#16c784;">{{ '%g'|format(t.marks_obtained) }} / {{ '%g'|format(t.total_marks) }}</strong>
-                    </div>
-                    <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">
-                        {{ t.test_date.strftime('%d %b %Y') }}{% if t.test_time %} • {{ t.test_time }}{% endif %}
-                    </div>
-                </div>
-                <form method="POST" action="{{ url_for('subject.delete_test', id=t.id) }}" onsubmit="return confirm('Delete this record?');">
-                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                </form>
-            </div>
-            {% endfor %}
-        {% else %}
-            <p style="color:var(--text-muted); font-size:0.86rem;">No records.</p>
-        {% endif %}
-    </div>
-</div>
-
 <script>
-    function toggleSection(panelId, btnId, arrowId) {
-        const panel = document.getElementById(panelId);
-        const btn = document.getElementById(btnId);
-        const arrow = document.getElementById(arrowId);
-        if (!panel) return;
-        const isOpen = panel.style.display === "block";
-        panel.style.display = isOpen ? "none" : "block";
-        if (btn) btn.classList.toggle("active", !isOpen);
-        if (arrow) arrow.textContent = isOpen ? "+" : "−";
-    }
-
     async function toggleChapter(id, checkbox) {
         const row = checkbox.closest('.ch-row');
         const accordion = checkbox.closest('.subj-accordion');
